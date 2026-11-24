@@ -10,11 +10,13 @@ natural_earth = ""                         # folder with Natural Earth GeoJSON l
 
 [forecasts]
 # Where the forecast netCDF files are: a local folder or any fsspec URL (for example s3://<bucket>/<prefix>,
-# with the optional [s3] extra). {model}, {init} (YYYYMMDDTHHMMSSZ) and {member} (mNNN) are filled in.
+# with the optional [remote] extra). {model}, {init} (YYYYMMDDTHHMMSSZ) and {member} (mNNN) are filled in.
 url = "./hmas_data/forecasts"
 template = "{model}/{model}_{init}_{member}.nc"
 storage_options = {}                       # passed to fsspec (for example {profile = "..."} for s3)
 max_concurrency = 16                       # parallel transfer threads for remote files
+# Per-model replacements of url and/or template, e.g. overrides = {gfs = {url = "/data/gfs"}}
+overrides = {}
 
 [era5]
 verification = "${paths.era5}/verification/era5_verif_{init}.nc"

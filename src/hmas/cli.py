@@ -1,6 +1,10 @@
 """The ``hmas`` command line.
 
     hmas [--config FILE] config show|check|init
+    hmas stream|events|beta|ensemble|consensus [--inits ...] [--models ...] [--device cuda:0]
+                                        per-forecast stages (the [stages] extra; all 30 start dates by default)
+    hmas maps                           T2M crops of the temperature cases
+    hmas genesis detect [--era5-only]   cyclone nodes and tracks
     hmas aggregate [STEP ...]           tables from the per-file records (all steps by default)
     hmas composite                      HMAS tables, then Q and the RMSE-rank / HMAS-rank correlation
     hmas attribution                    objective vs architecture attribution
@@ -55,6 +59,31 @@ def _cmd_config(cfg, a):
         print("  note: numerics differ from the paper's (sht_dtype / thermal_wind_temperature); use a separate results folder")
 
 
+def _inits(cfg, a):
+    return a.inits or list(cfg.registry.inits)
+
+
+def _cmd_stage(cfg, a):
+    from .stages import beta, consensus, ensemble, events, stream
+    kw = dict(overwrite=a.overwrite)
+    if a.cmd == "stream":
+        n = stream.run(cfg, _inits(cfg, a), a.models, a.members, a.device, **kw)
+    elif a.cmd == "events":
+        n = events.run(cfg, _inits(cfg, a), a.models, a.members, a.device, **kw)
+    elif a.cmd == "beta":
+        n = beta.run(cfg, _inits(cfg, a), a.models, **kw)
+    elif a.cmd == "ensemble":
+        n = ensemble.run(cfg, _inits(cfg, a), a.models, a.device, **kw)
+    else:
+        n = consensus.run(cfg, _inits(cfg, a), a.device, **kw)
+    sys.exit(1 if n else 0)
+
+
+def _cmd_maps(cfg, a):
+    from .stages import maps
+    maps.run(cfg)
+
+
 def _cmd_aggregate(cfg, a):
     from .aggregate import STEPS
     steps = a.steps or list(STEPS)
@@ -85,6 +114,9 @@ def _cmd_sfs(cfg, a):
 
 def _cmd_genesis(cfg, a):
     from .cyclones import per_model_summary, run_sensitivity, score_setting, sensitivity_table
+    if a.action == "detect":
+        from .cyclones import detect
+        sys.exit(1 if detect.run(cfg, _inits(cfg, a), a.models, a.members, a.device, a.era5_only, overwrite=a.overwrite) else 0)
     if a.action == "score":
         score_setting(cfg, a.setting, dist=a.dist, win=a.win, wind=a.wind)
     elif a.action == "summary":
@@ -122,6 +154,20 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--config", help="settings file (default: $HMAS_CONFIG or ./hmas.toml)")
     sub = p.add_subparsers(dest="cmd", required=True)
     s = sub.add_parser("config", help="show, check or create settings"); s.add_argument("action", choices=["show", "check", "init"]); s.set_defaults(fn=_cmd_config)
+    def stage_args(s, members=True, models=True):
+        s.add_argument("--inits", nargs="+", help="start dates YYYYMMDDTHHMMSSZ (default: the registry's)")
+        if models:
+            s.add_argument("--models", nargs="+")
+        if members:
+            s.add_argument("--members", default="all", choices=["all", "m000"])
+        s.add_argument("--device"); s.add_argument("--overwrite", action="store_true")
+    for name, hlp, mem, mod in (("stream", "spectra, grid-point scores, energy and balance per forecast", True, True),
+                                ("events", "temperature, wind and rain extremes and the first-pass cyclone tracker", True, True),
+                                ("beta", "forecast-selected tail calibration (member m000)", False, True),
+                                ("ensemble", "ensemble-mean skill, CRPS, spread and per-degree member agreement", False, True),
+                                ("consensus", "shared-error Gram matrices and cross-spectra per start date", False, False)):
+        s = sub.add_parser(name, help=hlp); stage_args(s, mem, mod); s.set_defaults(fn=_cmd_stage)
+    s = sub.add_parser("maps", help="T2M crops of the temperature cases"); s.set_defaults(fn=_cmd_maps)
     s = sub.add_parser("aggregate", help="tables from the per-file records"); s.add_argument("steps", nargs="*"); s.set_defaults(fn=_cmd_aggregate)
     s = sub.add_parser("composite", help="HMAS tables, Q and the rank correlation"); s.set_defaults(fn=_cmd_composite)
     s = sub.add_parser("attribution", help="objective vs architecture attribution"); s.set_defaults(fn=_cmd_attribution)
@@ -129,7 +175,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--day", type=int); s.add_argument("--var", default="u500"); s.add_argument("--pcs", default="monotone", choices=["monotone", "close"])
     s.set_defaults(fn=_cmd_sfs)
     s = sub.add_parser("genesis", help="cyclone genesis scores")
-    s.add_argument("action", choices=["score", "summary", "sensitivity"]); s.add_argument("--setting", default="headline")
+    s.add_argument("action", choices=["detect", "score", "summary", "sensitivity"]); s.add_argument("--setting", default="headline")
+    stage_args(s); s.add_argument("--era5-only", action="store_true")
     s.add_argument("--dist", type=float); s.add_argument("--win", type=float); s.add_argument("--wind", type=float)
     s.add_argument("--run", action="store_true", help="with 'sensitivity': score all six settings first")
     s.set_defaults(fn=_cmd_genesis)

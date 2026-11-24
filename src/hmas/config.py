@@ -51,9 +51,16 @@ class Forecasts:
     template: str
     storage_options: dict = field(default_factory=dict)
     max_concurrency: int = 16
+    overrides: dict = field(default_factory=dict)
+
+    def url_for(self, model: str) -> str:
+        return self.overrides.get(model, {}).get("url", self.url)
+
+    def template_for(self, model: str) -> str:
+        return self.overrides.get(model, {}).get("template", self.template)
 
     def location(self, model: str, init: str, member: str) -> str:
-        return f"{self.url.rstrip('/')}/{self.template.format(model=model, init=init, member=member)}"
+        return f"{self.url_for(model).rstrip('/')}/{self.template_for(model).format(model=model, init=init, member=member)}"
 
 
 @dataclass(frozen=True)
@@ -125,7 +132,7 @@ def _merge(base: dict, over: dict, where: str = "") -> dict:
     for k, v in over.items():
         if k not in base:
             raise ValueError(f"unknown setting {where}{k!r} (known: {', '.join(sorted(base))})")
-        if isinstance(base[k], dict) and isinstance(v, dict) and k not in ("storage_options",):
+        if isinstance(base[k], dict) and isinstance(v, dict) and k not in ("storage_options", "overrides"):
             out[k] = _merge(base[k], v, f"{where}{k}.")
         else:
             out[k] = v
