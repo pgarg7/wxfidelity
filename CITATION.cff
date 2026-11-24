@@ -1,0 +1,23 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite the paper below."
+title: "hmas: Holistic Model Assessment of AI weather forecasts"
+version: 1.0.0
+license: MIT
+repository-code: "https://github.com/pgarg7/HMAS"
+authors:
+  - family-names: Garg
+    given-names: Piyush
+preferred-citation:
+  type: article
+  title: "The training recipe matters more than the architecture in AI weather prediction"
+  authors:
+    - family-names: Garg
+      given-names: Piyush
+    - family-names: Gergel
+      given-names: Diana R.
+    - family-names: Shao
+      given-names: Andrew E.
+    - family-names: Yacalis
+      given-names: Galen J.
+  journal: "Communications Earth & Environment"
+  status: submitted

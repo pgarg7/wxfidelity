@@ -1,0 +1,33 @@
+# Outputs
+
+Everything is written under `paths.results`, in the layout of the paper's analysis, so a folder of stored results can be
+used directly. Records are compressed npz files (array keys use `__` for `/`, plus a JSON `meta` entry); writes are
+atomic and finished outputs are skipped (`--overwrite` to redo).
+
+| Folder | Written by | Content |
+|---|---|---|
+| `run_a/per_file/{model}_{init}_{member}.npz` | `hmas stream` | per lead: RMSE, bias, ACC, Bonavita & Geer; spectra `spec/{var}/{Ef,C,Ef_anom,C_anom,E_err}`; `ke500`; `balance/{geostrophy,divergence}`; `balance_snap/{72,120,360}` |
+| `run_a/per_file/era5_{init}_m000.npz` | `hmas stream` | ERA5 spectra `spec/{var}/{Ea,Ea_anom}`, KE, balance, `ke500_climmean` |
+| `events_a/per_file/`, `events_a/tc/` | `hmas events` | temperature, wind and rain extremes statistics; first-pass cyclone tracks (JSON) |
+| `events_b/per_file/` | `hmas beta` | forecast-selected tail statistics |
+| `ensemble_a/per_group/{model}_{init}.npz` | `hmas ensemble` | ensemble statistics |
+| `consensus_a/per_init/consensus_{init}.npz` | `hmas consensus` | error Gram matrices and cross-spectra |
+| `genesis_a/tracks/` | `hmas genesis detect` | detected tracks (JSON) |
+| `genesis_a/scores_headline/`, `genesis_a/sens_*/`, `genesis_a/sensitivity_*` | `hmas genesis sensitivity --run` | matching CSVs, per-model summary, sensitivity table and checks |
+| `maps_a/crops/` | `hmas maps` | T2M crops of the six temperature cases |
+| `aggregate_a/*.json` | `hmas aggregate`, `hmas composite`, `hmas sfs` | `model_tables`, `era5_spectra`, `skill_curves_6h`, `event_tables`, `ensemble_tables`, `consensus_tables`, `skill_daily`, `case_tables`, `ke_spectra`, `per_date_tables`, `hmas_tables`, `activity_rank`, `sfs_pareto_day{3,5,10,15}_u500_{monotone,close}` |
+| `aggregate_b/*.json` | `hmas aggregate beta`, `hmas attribution` | `beta_tables`, `attribution` |
+| `figures_a/table_hmas_day{3,5,15}.csv` | `hmas composite` | the HMAS tables of the supplement |
+| `figures_e/` | `hmas figures` | every figure: PDF, 600-dpi PNG, TIFF and the source-data CSV |
+| `screening/` | `hmas prepare screen-* / select-dates` | screening tables and `proposed_dates.json` |
+| `logs/{stage}/errors.log` | every stage | failures (the run carries on and reports them) |
+
+Order of the steps: the stages (any order) → `hmas aggregate` → `hmas composite` → `hmas attribution` and `hmas sfs` →
+`hmas genesis sensitivity --run` → `hmas figures`. `hmas tables` runs everything from `aggregate` to the genesis
+sensitivity in that order.
+
+## Checking against stored results
+
+`hmas parity --stored DIR` compares every JSON and CSV table under `DIR` with the one in the results folder (structure
+and every number; `--rtol` for a tolerance). Rebuilt from the paper's stored per-file records, all 46 tables are
+byte-identical, and the values of Supplementary Tables S6–S8 are reproduced exactly.
