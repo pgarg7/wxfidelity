@@ -1,0 +1,125 @@
+"""The cohort registry: forecasts, start dates, matched pairs and cases (packaged ``data/paper.toml``).
+
+Everything that the original analysis scripts repeated as module-level lists (model lists, objective and architecture
+families, labels, colours, the 30 start dates, the six temperature cases) is read from one place. The order of the
+models in the registry is the row order of every table and the legend order of every figure.
+"""
+from __future__ import annotations
+
+import tomllib
+from dataclasses import dataclass, field
+from functools import cached_property
+from importlib import resources
+from pathlib import Path
+from typing import Any
+
+OBJECTIVES = ("point", "distributional", "nwp")
+
+
+@dataclass(frozen=True)
+class Model:
+    name: str
+    label: str
+    objective: str                  # "point" | "distributional" | "nwp"
+    architecture: str = ""          # attribution family: graph | transformer | spherical | latent ("" for NWP)
+    description: str = ""
+    color: str = "#444444"
+    marker: str = "o"
+    filled: bool = True
+
+    @property
+    def family(self) -> str:
+        """Objective family as written in the result tables ("point", "distributional", "nwp")."""
+        return self.objective
+
+
+@dataclass(frozen=True)
+class Registry:
+    models: tuple[Model, ...]
+    days: tuple[int, ...] = (1, 3, 5, 7, 10, 15)
+    hmas_days: tuple[int, ...] = (3, 5, 15)
+    inits: tuple[str, ...] = ()
+    pairs: tuple[tuple[str, str], ...] = ()
+    temperature_cases: tuple[tuple[str, str, str], ...] = ()
+    target_storms: tuple[tuple[str, str], ...] = ()
+    extra: dict = field(default_factory=dict, compare=False)
+
+    # ----------------------------------------------------------------- lists used throughout the analysis
+    @cached_property
+    def by_name(self) -> dict[str, Model]:
+        return {m.name: m for m in self.models}
+
+    @property
+    def point(self) -> list[str]:
+        return [m.name for m in self.models if m.objective == "point"]
+
+    @property
+    def distributional(self) -> list[str]:
+        return [m.name for m in self.models if m.objective == "distributional"]
+
+    @property
+    def nwp(self) -> list[str]:
+        return [m.name for m in self.models if m.objective == "nwp"]
+
+    @property
+    def ai(self) -> list[str]:
+        """The AI forecasts: point-estimate then distributional, in registry order."""
+        return self.point + self.distributional
+
+    @property
+    def forecasts(self) -> list[str]:
+        """All forecasts in table order: point-estimate, distributional, NWP."""
+        return self.ai + self.nwp
+
+    @property
+    def family(self) -> dict[str, str]:
+        return {m.name: m.objective for m in self.models}
+
+    @property
+    def architecture(self) -> dict[str, str]:
+        return {m.name: m.architecture for m in self.models if m.architecture}
+
+    @property
+    def labels(self) -> dict[str, str]:
+        return {m.name: m.label for m in self.models} | {"era5": "ERA5"}
+
+    def __getitem__(self, name: str) -> Model:
+        return self.by_name[name]
+
+    def __contains__(self, name: str) -> bool:
+        return name in self.by_name
+
+
+def _from_mapping(d: dict[str, Any]) -> Registry:
+    models = []
+    for m in d.get("models", []):
+        if m.get("objective") not in OBJECTIVES:
+            raise ValueError(f"model {m.get('name')!r}: objective must be one of {OBJECTIVES}")
+        models.append(Model(**m))
+    names = [m.name for m in models]
+    if len(set(names)) != len(names):
+        raise ValueError("duplicate model names in the registry")
+    cohort, cases = d.get("cohort", {}), d.get("cases", {})
+    known = {"models", "cohort", "pairs", "cases"}
+    return Registry(
+        models=tuple(models),
+        days=tuple(cohort.get("days", (1, 3, 5, 7, 10, 15))),
+        hmas_days=tuple(cohort.get("hmas_days", (3, 5, 15))),
+        inits=tuple(cohort.get("inits", ())),
+        pairs=tuple(tuple(p) for p in d.get("pairs", {}).get("matched", ())),
+        temperature_cases=tuple(tuple(c) for c in cases.get("temperature", ())),
+        target_storms=tuple(tuple(c) for c in cases.get("target_storms", ())),
+        extra={k: v for k, v in d.items() if k not in known},
+    )
+
+
+def load_registry(path: str | Path | None = None) -> Registry:
+    """Read a registry TOML file; with no path, the packaged registry of the paper's cohort."""
+    if path is None:
+        text = resources.files("hmas.data").joinpath("paper.toml").read_text()
+    else:
+        text = Path(path).read_text()
+    return _from_mapping(tomllib.loads(text))
+
+
+PAPER = load_registry()

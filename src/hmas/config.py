@@ -1,132 +1,199 @@
-"""
-Configuration: physical constants, variable roles, and default metric weights.
+"""Settings: where the data are, where results go, and the numerical options.
 
-Nothing in this module is tied to any particular inference engine or file
-format. A user supplies their own forecast data through a
-:class:`hmas.stores.ForecastStore` and tells the evaluator which of their
-variables plays each physical *role* via :class:`VariableRoles`.
-"""
+Settings come from the packaged defaults (``data/defaults.toml``) with one user file merged over them. The user file
+is the first that exists of: the ``path`` argument (``hmas --config``), ``$HMAS_CONFIG``, ``./hmas.toml``. It only
+needs the keys it changes; an unknown key is an error (to catch typos). Values may refer to other path settings as
+``${paths.<key>}``; ``~`` and environment variables (``$HOME``) are expanded. Relative paths are relative to the
+working folder.
 
+Example ``hmas.toml``::
+
+    [paths]
+    results = "/data/hmas/results"
+    reference = "/data/hmas/ref"
+    era5 = "/data/hmas/era5"
+
+    [forecasts]
+    url = "s3://my-bucket/forecasts"
+    storage_options = {profile = "my-profile"}
+"""
 from __future__ import annotations
 
+import copy
+import os
+import re
+import tomllib
 from dataclasses import dataclass, field
-from typing import Dict, Sequence
+from importlib import resources
+from pathlib import Path
+from typing import Any
 
-# ---------------------------------------------------------------------------
-# Physical constants (SI)
-# ---------------------------------------------------------------------------
-G = 9.80665          # gravitational acceleration, m s^-2
-OMEGA = 7.2921e-5    # Earth angular velocity, s^-1
-R_EARTH = 6.371e6    # Earth radius, m
-R_DRY = 287.05       # dry-air gas constant, J kg^-1 K^-1
+from .io.layout import Layout
+from .registry import Registry, load_registry
 
-
-# ---------------------------------------------------------------------------
-# HMAS composite weights
-# ---------------------------------------------------------------------------
-# Weights reflect both operational importance and discriminating power across
-# a ten-model evaluation. ASI and SFI carry the most weight (energy
-# conservation and the loss-function spectral signature are the most
-# discriminating); tau_d is demoted because error-doubling time is primarily
-# an atmospheric property with limited model discrimination; PCS is promoted
-# because physical consistency captures a unique, near-orthogonal dimension.
-DEFAULT_HMAS_WEIGHTS: Dict[str, float] = {
-    "sfi": 0.20,
-    "eff_res": 0.15,
-    "tau_d": 0.15,
-    "ees": 0.15,
-    "pcs": 0.15,
-    "asi": 0.20,
-}
-
-# The six sub-metric keys, in canonical order.
-HMAS_METRIC_KEYS = ("sfi", "eff_res", "tau_d", "ees", "pcs", "asi")
-
-# Pretty labels for tables / plots.
-HMAS_METRIC_LABELS = {
-    "sfi": "SFI",
-    "eff_res": "l_eff",
-    "tau_d": "tau_d",
-    "ees": "EES",
-    "pcs": "PCS",
-    "asi": "ASI",
-}
-
-# Equal weights for the four PCS dynamical-balance sub-scores: each balance
-# constraint is physically fundamental, so unequal weighting would be
-# arbitrary.
-PCS_BALANCE_WEIGHTS: Dict[str, float] = {
-    "geostrophic": 0.25,
-    "nondivergence": 0.25,
-    "thermal_wind": 0.25,
-    "hydrostatic": 0.25,
-}
-
-# Lead days (forecast horizon, in days) at which HMAS is reported by default.
-DEFAULT_EVAL_DAYS: Sequence[int] = (3, 5, 15)
+CONFIG_ENV = "HMAS_CONFIG"
+CONFIG_FILE = "hmas.toml"
+_REF = re.compile(r"\$\{(paths)\.(\w+)\}")
 
 
-@dataclass
-class VariableRoles:
-    """Maps a user's variable names onto the physical roles HMAS requires.
-
-    Each HMAS sub-metric is computed from a specific physical field. Because a
-    user's store may name variables anything (``"u_500hPa"``, ``"Z500"``,
-    ``"2t"`` ...), the evaluator never hard-codes names; it asks for these
-    roles instead.
-
-    Attributes
-    ----------
-    spectral:
-        Variable used for the Spectral Fidelity Index (SFI) and effective
-        resolution. The paper uses ``u500`` (500 hPa zonal wind), whose
-        spectrum is sensitive to the loss-function signature.
-    error_growth:
-        Variable whose global RMSE curve is fit to obtain the error-doubling
-        time ``tau_d``. The paper uses ``z500``.
-    extreme:
-        Surface variable for Extreme Event Skill (EES). The paper uses
-        ``t2m``. Requires a climatology (mean and std) from the verification
-        source.
-    wind_u, wind_v:
-        Horizontal wind components for the kinetic-energy series (ASI) and
-        geostrophic / non-divergence balance (PCS). The paper uses ``u500``,
-        ``v500``.
-    geopotential:
-        Geopotential (height) field for PCS geostrophic / thermal-wind /
-        hydrostatic balances. The paper uses ``z500``.
-    temperature:
-        Optional layer temperature (paper: ``t850``) enabling the thermal-wind
-        and hydrostatic PCS sub-scores. If ``None``, PCS uses only the
-        geostrophic and non-divergence balances.
-    """
-
-    spectral: str = "u500"
-    error_growth: str = "z500"
-    extreme: str = "t2m"
-    wind_u: str = "u500"
-    wind_v: str = "v500"
-    geopotential: str = "z500"
-    temperature: str | None = "t850"
-
-    def required_variables(self) -> list[str]:
-        """Unique set of variable names this role mapping references."""
-        names = [
-            self.spectral,
-            self.error_growth,
-            self.extreme,
-            self.wind_u,
-            self.wind_v,
-            self.geopotential,
-        ]
-        if self.temperature is not None:
-            names.append(self.temperature)
-        # de-duplicate, preserve order
-        seen: dict[str, None] = {}
-        for n in names:
-            seen.setdefault(n, None)
-        return list(seen)
+@dataclass(frozen=True)
+class Paths:
+    results: Path
+    reference: Path
+    era5: Path
+    fonts: Path | None = None
+    natural_earth: Path | None = None
 
 
-# Variables used by the cross-model Error Consensus Ratio (ECR) by default.
-DEFAULT_CONSENSUS_VARS: Sequence[str] = ("z500", "t2m", "t850")
+@dataclass(frozen=True)
+class Forecasts:
+    url: str
+    template: str
+    storage_options: dict = field(default_factory=dict)
+    max_concurrency: int = 16
+
+    def location(self, model: str, init: str, member: str) -> str:
+        return f"{self.url.rstrip('/')}/{self.template.format(model=model, init=init, member=member)}"
+
+
+@dataclass(frozen=True)
+class ERA5Files:
+    verification: str
+    tc_surface: str
+    balance: str
+    climatology: str
+
+
+@dataclass(frozen=True)
+class Mirror:
+    url: str = ""
+    storage_options: dict = field(default_factory=dict)
+
+
+@dataclass(frozen=True)
+class Numerics:
+    device: str = "cuda"
+    sht_dtype: str = "float32"
+    thermal_wind_temperature: str = "T"
+    bootstrap_resamples: int = 2000
+    bootstrap_block: int = 3
+    bootstrap_seed: int = 20261023
+    attribution_permutations: int = 20000
+    attribution_seed: int = 20261028
+
+    def __post_init__(self):
+        if self.sht_dtype not in ("float32", "float64"):
+            raise ValueError("numerics.sht_dtype must be 'float32' or 'float64'")
+        if self.thermal_wind_temperature not in ("T", "Tv"):
+            raise ValueError("numerics.thermal_wind_temperature must be 'T' or 'Tv'")
+
+    @property
+    def is_paper_default(self) -> bool:
+        """True when the per-file outputs are those of the paper (results of other settings must not be mixed in)."""
+        return self.sht_dtype == "float32" and self.thermal_wind_temperature == "T"
+
+
+@dataclass(frozen=True)
+class Composite:
+    ees_day: int = 5
+    thermal_wind_snapshot_h: int = 120
+
+
+@dataclass(frozen=True)
+class Config:
+    paths: Paths
+    forecasts: Forecasts
+    era5: ERA5Files
+    mirror: Mirror
+    numerics: Numerics
+    composite: Composite
+    registry: Registry
+    sources: tuple[str, ...] = ()
+
+    @property
+    def layout(self) -> Layout:
+        return Layout(self.paths.results)
+
+
+# ---------------------------------------------------------------------------------------------- loading
+def _defaults() -> dict:
+    return tomllib.loads(resources.files("hmas.data").joinpath("defaults.toml").read_text())
+
+
+def _merge(base: dict, over: dict, where: str = "") -> dict:
+    out = copy.deepcopy(base)
+    for k, v in over.items():
+        if k not in base:
+            raise ValueError(f"unknown setting {where}{k!r} (known: {', '.join(sorted(base))})")
+        if isinstance(base[k], dict) and isinstance(v, dict) and k not in ("storage_options",):
+            out[k] = _merge(base[k], v, f"{where}{k}.")
+        else:
+            out[k] = v
+    return out
+
+
+def _expand(d: dict) -> dict:
+    paths = d["paths"]
+
+    def sub(s: str) -> str:
+        for _ in range(5):                                   # allow a few levels of ${paths.x} references
+            s2 = _REF.sub(lambda m: str(paths[m.group(2)]), s)
+            if s2 == s:
+                break
+            s = s2
+        return os.path.expanduser(os.path.expandvars(s))
+
+    def walk(x):
+        if isinstance(x, dict):
+            return {k: walk(v) for k, v in x.items()}
+        if isinstance(x, str):
+            return sub(x)
+        return x
+
+    d = copy.deepcopy(d)
+    d["paths"] = walk(d["paths"])
+    paths = d["paths"]                                       # later sections refer to the expanded paths
+    return {k: (v if k == "paths" else walk(v)) for k, v in d.items()}
+
+
+def find_config_file(path: str | Path | None = None) -> Path | None:
+    if path is not None:
+        p = Path(path)
+        if not p.is_file():
+            raise FileNotFoundError(f"configuration file not found: {p}")
+        return p
+    if os.environ.get(CONFIG_ENV):
+        return find_config_file(os.environ[CONFIG_ENV])
+    p = Path.cwd() / CONFIG_FILE
+    return p if p.is_file() else None
+
+
+def load_config(path: str | Path | None = None, overrides: dict | None = None, *, search: bool = True) -> Config:
+    """Packaged defaults, merged with the user file (see module docstring) and then ``overrides`` (a nested dict).
+    With ``search=False`` only an explicit ``path`` is read ($HMAS_CONFIG and ./hmas.toml are ignored)."""
+    d, sources = _defaults(), ["defaults"]
+    f = find_config_file(path) if (search or path is not None) else None
+    if f is not None:
+        d = _merge(d, tomllib.loads(f.read_text())); sources.append(str(f))
+    if overrides:
+        d = _merge(d, overrides); sources.append("overrides")
+    d = _expand(d)
+    p = d["paths"]
+    opt = lambda s: Path(s) if s else None
+    registry = load_registry(d["registry"]["file"] or None)
+    return Config(
+        paths=Paths(results=Path(p["results"]), reference=Path(p["reference"]), era5=Path(p["era5"]),
+                    fonts=opt(p["fonts"]), natural_earth=opt(p["natural_earth"])),
+        forecasts=Forecasts(**d["forecasts"]),
+        era5=ERA5Files(**d["era5"]),
+        mirror=Mirror(**d["mirror"]),
+        numerics=Numerics(**d["numerics"]),
+        composite=Composite(**d["composite"]),
+        registry=registry,
+        sources=tuple(sources),
+    )
+
+
+def config_from_dict(d: dict[str, Any]) -> Config:
+    """A configuration from a nested dict merged over the defaults (no file lookup); handy in scripts and tests."""
+    return load_config(overrides=d or None, search=False)

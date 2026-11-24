@@ -4,16 +4,16 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "hmas"
-version = "0.2.3"
-description = "Holistic Model Assessment (HMAS) metrics and paper figures for AI weather forecasts."
+dynamic = ["version"]
+description = "Holistic Model Assessment (HMAS) of AI weather forecasts: the analysis and figures of Garg et al., Communications Earth & Environment."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [
     { name = "Piyush Garg" },
 ]
 keywords = [
-    "weather", "forecast", "verification", "machine-learning",
+    "weather", "forecast", "verification", "machine-learning", "spherical-harmonics",
     "atmospheric-science", "metrics", "HMAS",
 ]
 classifiers = [
@@ -23,32 +23,40 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Atmospheric Science",
 ]
-# Mandatory: the on-disk ERA5/forecast workflow (xarray/netCDF4/zarr), tabular
-# output (pandas), and paper-figure reproduction (matplotlib) are now core.
 dependencies = [
-    "numpy>=1.21",
-    "scipy>=1.7",
-    "pandas>=1.3",
-    "xarray>=2022.3",
-    "netCDF4>=1.5",
-    "h5netcdf>=1.0",
-    "zarr>=2.12",
-    "matplotlib>=3.5",
+    "numpy>=2.0",
 ]
 
 [project.optional-dependencies]
-# Test + lint tooling.
+# per-forecast stages (spherical-harmonic spectra, balance, extremes, ensembles, cyclones); CPU or CUDA GPU
+stages = ["torch>=2.4", "torch-harmonics>=0.8,<0.9", "netCDF4>=1.6"]
+# reading forecasts or writing a mirror on remote storage (s3://, gs://, https://)
+remote = ["fsspec>=2023.1", "s3fs>=2023.1"]
+figures = ["matplotlib>=3.8", "pillow>=10"]
 dev = ["pytest>=7"]
+all = ["hmas[stages,remote,figures,dev]"]
+
+[project.scripts]
+hmas = "hmas.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/rwe-supply-and-trading/HMAS"
-Issues = "https://github.com/rwe-supply-and-trading/HMAS/issues"
+Homepage = "https://github.com/pgarg7/HMAS"
+Issues = "https://github.com/pgarg7/HMAS/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "hmas._version.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-hmas = ["py.typed"]
+hmas = ["py.typed", "data/*.toml", "data/*.json"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "torch: needs torch and torch-harmonics (the [stages] extra)",
+    "gpu: needs a CUDA GPU",
+    "slow: long Monte Carlo checks",
+    "parity: compares with stored results of the paper (set HMAS_PARITY_DIR)",
+]
