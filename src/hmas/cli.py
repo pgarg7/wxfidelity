@@ -11,6 +11,7 @@
     hmas sfs [--day D --var V --pcs P]  SFS ceilings and Pareto front (no options: the paper's eight files)
     hmas genesis score|summary|sensitivity
     hmas tables                         every table of the paper from the per-file records, in dependency order
+    hmas figures [NAME ...] [--list]    the paper's figures from the tables (the [figures] extra)
     hmas parity --stored DIR            compare the results folder with stored results
 """
 from __future__ import annotations
@@ -138,6 +139,13 @@ def _cmd_tables(cfg, a):
         run_sensitivity(cfg)
 
 
+def _cmd_figures(cfg, a):
+    from .figures import paper
+    if a.list:
+        print("\n".join(paper.ALL)); return
+    paper.draw(cfg, a.names or None)
+
+
 def _cmd_parity(cfg, a):
     from .validation import compare_tree
     res = compare_tree(cfg.layout.results, a.stored, a.names or None, rtol=a.rtol)
@@ -181,6 +189,8 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--run", action="store_true", help="with 'sensitivity': score all six settings first")
     s.set_defaults(fn=_cmd_genesis)
     s = sub.add_parser("tables", help="every table of the paper from the per-file records"); s.set_defaults(fn=_cmd_tables)
+    s = sub.add_parser("figures", help="the paper's figures from the tables")
+    s.add_argument("names", nargs="*"); s.add_argument("--list", action="store_true"); s.set_defaults(fn=_cmd_figures)
     s = sub.add_parser("parity", help="compare the results folder with stored results")
     s.add_argument("--stored", required=True); s.add_argument("--rtol", type=float, default=0.0); s.add_argument("names", nargs="*")
     s.set_defaults(fn=_cmd_parity)

@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from hmas.composite import SCHEMES7, W6, W7, hmas, pcs_scores
+from hmas.composite import SCHEMES7, W6, W7, hmas_score, pcs_scores
 from hmas.cyclones import gcd_deg, wind_filter
 from hmas.sfs import ceilings, pareto_front, sfi_from_ratio
 from hmas.validation import compare_json
@@ -14,8 +14,8 @@ def test_weights():
     assert sum(W7.values()) == pytest.approx(1) and sum(W6.values()) == pytest.approx(1)
     assert all(sum(w.values()) == pytest.approx(1) for w in SCHEMES7.values())
     assert set(W7) == {"SFI", "SII", "l_eff", "tau_d", "EES", "PCS", "ASI"}
-    assert hmas({k: 1.0 for k in W7}) == pytest.approx(1)
-    assert np.isnan(hmas({**{k: 1.0 for k in W7}, "SII": np.nan}))          # no renormalisation
+    assert hmas_score({k: 1.0 for k in W7}) == pytest.approx(1)
+    assert np.isnan(hmas_score({**{k: 1.0 for k in W7}, "SII": np.nan}))          # no renormalisation
 
 
 def test_pcs_scaling():

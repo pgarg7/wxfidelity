@@ -46,7 +46,7 @@ CSV_COLUMNS = ["rank7", "model", "family", "SFI", "SII", "l_eff", "tau_d", "tau_
                "ASI", "HMAS7", "HMAS6", "rank6", "HMAS7_PCSclose", "rank7_PCSclose"]
 
 
-def hmas(components: dict, weights: dict = W7) -> float:
+def hmas_score(components: dict, weights: dict = W7) -> float:
     """Weighted sum of components (no renormalisation)."""
     return sum(weights[c] * components[c] for c in weights)
 
