@@ -33,8 +33,10 @@ stages = ["torch>=2.4", "torch-harmonics>=0.8,<0.9", "netCDF4>=1.6"]
 # reading forecasts or writing a mirror on remote storage (s3://, gs://, https://)
 remote = ["fsspec>=2023.1", "s3fs>=2023.1"]
 figures = ["matplotlib>=3.8", "pillow>=10"]
+# data preparation from public sources (ARCO-ERA5, CMORPH, Natural Earth, fonts) and the date screening
+prepare = ["requests>=2.31", "numcodecs>=0.12", "zarr>=2.16,<3", "scipy>=1.11", "netCDF4>=1.6"]
 dev = ["pytest>=7"]
-all = ["hmas[stages,remote,figures,dev]"]
+all = ["hmas[stages,remote,figures,prepare,dev]"]
 
 [project.scripts]
 hmas = "hmas.cli:main"
@@ -50,7 +52,7 @@ version = { attr = "hmas._version.__version__" }
 where = ["src"]
 
 [tool.setuptools.package-data]
-hmas = ["py.typed", "data/*.toml", "data/*.json"]
+hmas = ["py.typed", "data/*.toml", "data/*.json", "prepare/PROTOCOL.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

@@ -12,6 +12,9 @@
     hmas genesis score|summary|sensitivity
     hmas tables                         every table of the paper from the per-file records, in dependency order
     hmas figures [NAME ...] [--list]    the paper's figures from the tables (the [figures] extra)
+    hmas prepare reference moments|reference [--days 1-366 --hours 0,6,12,18]
+    hmas prepare cmorph [--start 2024-01-01 --end 2026-05-31]
+    hmas prepare screen-temperature | screen-hazards [rain|wind|both] | select-dates | fonts | natural-earth
     hmas parity --stored DIR            compare the results folder with stored results
 """
 from __future__ import annotations
@@ -146,6 +149,30 @@ def _cmd_figures(cfg, a):
     paper.draw(cfg, a.names or None)
 
 
+def _cmd_prepare(cfg, a):
+    import datetime as dt
+    from . import prepare
+    what = a.what
+    if what == "fonts":
+        from .prepare import assets
+        return assets.fonts(cfg.paths.fonts or "./hmas_data/fonts")
+    if what == "natural-earth":
+        from .prepare import assets
+        return assets.natural_earth(cfg.paths.natural_earth or "./hmas_data/natural_earth")
+    if what == "reference":
+        from .prepare import reference as m
+        m.configure(cfg); return m.main(a.args)
+    if what == "cmorph":
+        from .prepare import cmorph as m
+        m.configure(cfg)
+        return m.main(dt.date.fromisoformat(a.start), dt.date.fromisoformat(a.end))
+    mod = {"screen-temperature": "screen_temperature", "screen-hazards": "screen_hazards", "select-dates": "select_dates"}[what]
+    import importlib
+    m = importlib.import_module(f"hmas.prepare.{mod}")
+    m.configure(cfg)
+    return m.main(*a.args) if a.args else m.main()
+
+
 def _cmd_parity(cfg, a):
     from .validation import compare_tree
     res = compare_tree(cfg.layout.results, a.stored, a.names or None, rtol=a.rtol)
@@ -189,6 +216,11 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--run", action="store_true", help="with 'sensitivity': score all six settings first")
     s.set_defaults(fn=_cmd_genesis)
     s = sub.add_parser("tables", help="every table of the paper from the per-file records"); s.set_defaults(fn=_cmd_tables)
+    s = sub.add_parser("prepare", help="inputs built from public sources (the [prepare] extra)")
+    s.add_argument("what", choices=["reference", "cmorph", "screen-temperature", "screen-hazards", "select-dates", "fonts", "natural-earth"])
+    s.add_argument("--start", default="2024-01-01"); s.add_argument("--end", default="2026-05-31")
+    s.add_argument("args", nargs=argparse.REMAINDER, help="passed on (reference: moments|reference --days --hours --jobs --threads)")
+    s.set_defaults(fn=_cmd_prepare)
     s = sub.add_parser("figures", help="the paper's figures from the tables")
     s.add_argument("names", nargs="*"); s.add_argument("--list", action="store_true"); s.set_defaults(fn=_cmd_figures)
     s = sub.add_parser("parity", help="compare the results folder with stored results")

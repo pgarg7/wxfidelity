@@ -1312,6 +1312,10 @@ def configure(cfg):
 
 def setup():
     """The figure style, applied in the order the paper's figure code applied it on import."""
+    import glob as _glob, warnings as _warnings
+    if not _glob.glob(f"{P.FONT_DIR}/*.ttf"):
+        _warnings.warn("Liberation Sans not found (settings paths.fonts; `hmas prepare fonts`): text falls back to "
+                       "DejaVu Sans and figure layout differs from the paper's", stacklevel=2)
     S.apply()
     P.apply()
     mpl.rcParams.update(V5_RC)
@@ -1324,5 +1328,8 @@ def draw(cfg, names=None):
     for target in (names or ALL):
         if target not in ALL:
             raise ValueError(f"unknown figure {target!r}; known: {', '.join(ALL)}")
+        if target == "supp_s16_maps" and not (V4.NE and (Path(V4.NE) / "ne_50m_coastline.geojson").exists()):
+            raise FileNotFoundError("the event maps need the Natural Earth layers in settings paths.natural_earth "
+                                    "(`hmas prepare natural-earth`)")
         globals()[target](); done.append(target); print(target, "done", flush=True)
     return done
