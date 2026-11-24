@@ -177,3 +177,8 @@ temperature = [
 ]
 # The three cyclones whose genesis is reported per member: name and start date.
 target_storms = [["DJOUNGOU", "20240213"], ["KRISTY", "20241019"], ["RAGASA", "20250916"]]
+
+[orders]
+# Row orders of individual outputs that differ from the registry order (kept so the stored files are reproduced).
+attribution_families = ["aifs", "aifsens", "graphcast", "aurora", "aurora15", "aurora15ens", "fengwu", "pangu", "fuxi",
+                        "sfno", "fcn3", "atlas", "atlascrps"]

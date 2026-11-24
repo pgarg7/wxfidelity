@@ -1,0 +1,150 @@
+"""The ``hmas`` command line.
+
+    hmas [--config FILE] config show|check|init
+    hmas aggregate [STEP ...]           tables from the per-file records (all steps by default)
+    hmas composite                      HMAS tables, then Q and the RMSE-rank / HMAS-rank correlation
+    hmas attribution                    objective vs architecture attribution
+    hmas sfs [--day D --var V --pcs P]  SFS ceilings and Pareto front (no options: the paper's eight files)
+    hmas genesis score|summary|sensitivity
+    hmas tables                         every table of the paper from the per-file records, in dependency order
+    hmas parity --stored DIR            compare the results folder with stored results
+"""
+from __future__ import annotations
+
+import argparse
+import sys
+from pathlib import Path
+
+from . import __version__
+from .config import load_config
+
+EXAMPLE_CONFIG = """# hmas settings: only the keys you change are needed (see hmas/data/defaults.toml for all of them)
+[paths]
+results = "./hmas_results"
+reference = "./hmas_data/ref"
+era5 = "./hmas_data/era5"
+
+[forecasts]
+url = "./hmas_data/forecasts"          # or s3://<bucket>/<prefix> with the [remote] extra
+"""
+
+
+def _cmd_config(cfg, a):
+    if a.action == "init":
+        p = Path("hmas.toml")
+        if p.exists():
+            sys.exit("hmas.toml already exists; not overwritten")
+        p.write_text(EXAMPLE_CONFIG); print(f"wrote {p.resolve()}")
+        return
+    if a.action == "show":
+        print(f"settings from: {', '.join(cfg.sources)}")
+        for sec in ("paths", "forecasts", "era5", "mirror", "numerics", "composite"):
+            print(f"[{sec}]"); [print(f"  {k} = {v}") for k, v in vars(getattr(cfg, sec)).items()]
+        print(f"registry: {len(cfg.registry.forecasts)} forecasts, {len(cfg.registry.inits)} start dates")
+        return
+    # check: which inputs and stage outputs exist
+    lay = cfg.layout
+    rows = [("results folder", lay.results), ("reference folder", cfg.paths.reference), ("ERA5 folder", cfg.paths.era5),
+            ("streaming records", lay.run_a_files), ("events records", lay.events_a_files), ("tail-calibration records", lay.events_b_files),
+            ("ensemble records", lay.ensemble_groups), ("shared-error records", lay.consensus_inits), ("cyclone tracks", lay.genesis_tracks),
+            ("IBTrACS", cfg.paths.reference / "ibtracs.csv"), ("tables", lay.aggregate_a)]
+    for name, p in rows:
+        n = len(list(p.glob("*"))) if p.is_dir() else (1 if p.exists() else 0)
+        print(f"  {'ok ' if n else '-- '} {name:26s} {p}" + (f"  ({n} files)" if p.is_dir() and n else ""))
+    if not cfg.numerics.is_paper_default:
+        print("  note: numerics differ from the paper's (sht_dtype / thermal_wind_temperature); use a separate results folder")
+
+
+def _cmd_aggregate(cfg, a):
+    from .aggregate import STEPS
+    steps = a.steps or list(STEPS)
+    bad = [s for s in steps if s not in STEPS]
+    if bad:
+        sys.exit(f"unknown step(s) {bad}; known: {', '.join(STEPS)}")
+    for s in steps:
+        STEPS[s](cfg)
+
+
+def _cmd_composite(cfg, a):
+    from .composite import activity_rank, hmas_tables
+    hmas_tables(cfg); activity_rank(cfg)
+
+
+def _cmd_attribution(cfg, a):
+    from .attribution import attribution
+    attribution(cfg)
+
+
+def _cmd_sfs(cfg, a):
+    from .sfs import sfs_all, sfs_pareto
+    if a.day is None:
+        sfs_all(cfg, a.var)
+    else:
+        sfs_pareto(cfg, a.day, a.var, a.pcs)
+
+
+def _cmd_genesis(cfg, a):
+    from .cyclones import per_model_summary, run_sensitivity, score_setting, sensitivity_table
+    if a.action == "score":
+        score_setting(cfg, a.setting, dist=a.dist, win=a.win, wind=a.wind)
+    elif a.action == "summary":
+        per_model_summary(cfg, a.setting)
+    else:
+        run_sensitivity(cfg) if a.run else sensitivity_table(cfg)
+
+
+def _cmd_tables(cfg, a):
+    from .aggregate import STEPS
+    from .attribution import attribution
+    from .composite import activity_rank, hmas_tables
+    from .cyclones import run_sensitivity
+    from .sfs import sfs_all
+    for s in STEPS.values():
+        s(cfg)
+    hmas_tables(cfg); activity_rank(cfg); attribution(cfg); sfs_all(cfg)
+    if cfg.layout.genesis_tracks.is_dir():
+        run_sensitivity(cfg)
+
+
+def _cmd_parity(cfg, a):
+    from .validation import compare_tree
+    res = compare_tree(cfg.layout.results, a.stored, a.names or None, rtol=a.rtol)
+    for r in res:
+        print(r.line())
+    bad = [r for r in res if not r.ok]
+    print(f"\n{len(res) - len(bad)} of {len(res)} files match" + (f" (rtol {a.rtol:g})" if a.rtol else " exactly"))
+    sys.exit(1 if bad else 0)
+
+
+def build_parser() -> argparse.ArgumentParser:
+    p = argparse.ArgumentParser(prog="hmas", description="Holistic Model Assessment of AI weather forecasts")
+    p.add_argument("--version", action="version", version=f"hmas {__version__}")
+    p.add_argument("--config", help="settings file (default: $HMAS_CONFIG or ./hmas.toml)")
+    sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("config", help="show, check or create settings"); s.add_argument("action", choices=["show", "check", "init"]); s.set_defaults(fn=_cmd_config)
+    s = sub.add_parser("aggregate", help="tables from the per-file records"); s.add_argument("steps", nargs="*"); s.set_defaults(fn=_cmd_aggregate)
+    s = sub.add_parser("composite", help="HMAS tables, Q and the rank correlation"); s.set_defaults(fn=_cmd_composite)
+    s = sub.add_parser("attribution", help="objective vs architecture attribution"); s.set_defaults(fn=_cmd_attribution)
+    s = sub.add_parser("sfs", help="SFS ceilings and Pareto front")
+    s.add_argument("--day", type=int); s.add_argument("--var", default="u500"); s.add_argument("--pcs", default="monotone", choices=["monotone", "close"])
+    s.set_defaults(fn=_cmd_sfs)
+    s = sub.add_parser("genesis", help="cyclone genesis scores")
+    s.add_argument("action", choices=["score", "summary", "sensitivity"]); s.add_argument("--setting", default="headline")
+    s.add_argument("--dist", type=float); s.add_argument("--win", type=float); s.add_argument("--wind", type=float)
+    s.add_argument("--run", action="store_true", help="with 'sensitivity': score all six settings first")
+    s.set_defaults(fn=_cmd_genesis)
+    s = sub.add_parser("tables", help="every table of the paper from the per-file records"); s.set_defaults(fn=_cmd_tables)
+    s = sub.add_parser("parity", help="compare the results folder with stored results")
+    s.add_argument("--stored", required=True); s.add_argument("--rtol", type=float, default=0.0); s.add_argument("names", nargs="*")
+    s.set_defaults(fn=_cmd_parity)
+    return p
+
+
+def main(argv=None):
+    a = build_parser().parse_args(argv)
+    cfg = load_config(a.config)
+    a.fn(cfg, a)
+
+
+if __name__ == "__main__":
+    main()
