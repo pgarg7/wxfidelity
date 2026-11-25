@@ -16,9 +16,7 @@ It computes, for any set of forecasts on the 0.25° grid verified against ERA5:
   Feasibility Score and Pareto front, and the objective-versus-architecture attribution;
 * every figure of the paper.
 
-Version 1.0.0 implements the definitions of the revised paper and reproduces its results: rebuilt from the stored
-per-forecast diagnostics, every table is byte-identical to the paper's, and every figure is pixel-identical.
-Version 0.2.3 (released with the original submission) remains available at tag `v0.2.3`; see [CHANGELOG.md](CHANGELOG.md).
+Version 1.0.0 implements the definitions of the revised paper and reproduces its results.
 
 ## Install
 
