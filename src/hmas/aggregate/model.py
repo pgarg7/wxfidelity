@@ -128,7 +128,7 @@ def model_tables(cfg: Config) -> dict:
                     t[f"bal_snap_{h}"] = x.mean(0).tolist(); t[f"bal_snap_{h}_rel_era5"] = (x.mean(0) / e.mean(0)).tolist()
             # error-doubling time from a fixed early window (true leads 24-120 h), lead 0 excluded
             z = np.stack([r["rmse/z500/global"] for r in recs])
-            w = [L.index(h) for h in range(24, 121, 6)]
+            w = [L.index(h) for h in range(24, 121, 6) if h in L]   # 6-hourly in the paper; daily leads also work
             slopes = [np.polyfit(hours[w], np.log(zz[w]), 1)[0] for zz in z]
             t["tau_d_hours"] = float(np.log(2) / np.mean(slopes))
             tab[key] = t

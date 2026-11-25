@@ -31,3 +31,21 @@ def test_registry_file_roundtrip(tmp_path):
     p.write_text('[[models]]\nname = "x"\nlabel = "X"\nobjective = "point"\n')
     r = load_registry(p)
     assert r.forecasts == ["x"] and r["x"].label == "X"
+
+
+def test_registry_add_through_settings(tmp_path, monkeypatch):
+    from hmas.config import load_config
+    monkeypatch.chdir(tmp_path); monkeypatch.delenv("HMAS_CONFIG", raising=False)
+    (tmp_path / "hmas.toml").write_text('[[registry.add]]\nname = "mymodel"\nlabel = "My model"\nobjective = "point"\n'
+                                        'architecture = "transformer"\ncolor = "#7f7f7f"\n')
+    r = load_config().registry
+    assert r.point == POINT + ["mymodel"] and r.forecasts[-1] == "gfs" and r["mymodel"].label == "My model"
+    import pytest
+    with pytest.raises(ValueError, match="already in the registry"):
+        r.with_models([{"name": "aifs", "label": "x", "objective": "point"}])
+
+
+def test_model_names_cannot_break_file_names():
+    import pytest
+    with pytest.raises(ValueError, match="letters and digits"):
+        PAPER.with_models([{"name": "my_model", "label": "x", "objective": "point"}])

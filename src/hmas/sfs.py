@@ -148,3 +148,64 @@ def sfs_pareto(cfg: Config, day: int = 5, var: str = "u500", pcs: str = "monoton
 def sfs_all(cfg: Config, var: str = "u500") -> list:
     """The eight files of the paper: days 3, 5, 10, 15 with the headline and the companion PCS."""
     return [sfs_pareto(cfg, d, var, p) for d in DAYS_ALL for p in ("monotone", "close")]
+
+
+# ---------------------------------------------------------------------------------------------- your own ensemble
+def predictable_fraction(cov_between, E_a, p_max: float = P_MAX):
+    """P_hat(l) = <cov(f_i, f_j)> / <E_a>: the predictable fraction estimated by member agreement of a calibrated
+    ensemble (date means of the per-date cross-member covariance and truth energy, as written by the ensemble stage),
+    clipped to [0, p_max]."""
+    return np.clip(np.asarray(cov_between, float) / np.asarray(E_a, float), 0.0, p_max)
+
+
+def feasibility(P_hat, Ea, days) -> dict:
+    """Pre-training feasibility ceilings from one estimate of P(l, tau): per lead day, SFI_point = SFI(R = P),
+    SFI_distributional = 1, SII = 1 - |1 - sum P E_a / sum E_a|, the Gaussian predictability information I(tau)
+    relative to day 1, and SFS for both objective classes (equal weights). P_hat and Ea: (n_days, n_degrees)."""
+    P_hat, Ea, days = np.asarray(P_hat, float), np.asarray(Ea, float), list(days)
+    out = {d: ceilings(P_hat[k], Ea[k]) for k, d in enumerate(days)}
+    i1 = out[days[0] if 1 not in days else 1]["info_nats"]
+    for c in out.values():
+        c["info_rel_day1"] = c["info_nats"] / i1
+        c["SFS_point"] = (c["SFI_point"] + c["SII"] + c["info_rel_day1"]) / 3
+        c["SFS_distributional"] = (c["SFI_distributional"] + c["SII"] + c["info_rel_day1"]) / 3
+    return out
+
+
+def ensemble_feasibility(cfg: Config, model: str, var: str = "u500", figure: bool = True) -> dict:
+    """SFS ceilings from ONE ensemble's own member agreement (ensemble_tables.json), instead of the median over the
+    paper's five ensembles -> aggregate_a/sfs_feasibility_{model}_{var}.json (+ a figure in figures_e/)."""
+    A = cfg.layout.aggregate_a
+    ens = read_json(A / "ensemble_tables.json")
+    if model not in ens["tables"]:
+        raise KeyError(f"{model!r} has no ensemble tables (run `hmas ensemble` for it; it needs >= 2 members)")
+    days = ens["meta"]["days"]
+    P = np.clip(np.array(ens["tables"][model][f"P_hat_{var}"], float), 0.0, P_MAX)
+    Ea = np.array(read_json(A / "era5_spectra.json")[var])
+    res = {"model": model, "var": var, "days": days, "lband": list(LBAND), "p_max": P_MAX,
+           "ceilings": {str(d): c for d, c in feasibility(P, Ea, days).items()},
+           "P_hat": P.astype(np.float32).tolist()}
+    write_text(A / f"sfs_feasibility_{model}_{var}.json", json.dumps(res, indent=1, default=float))
+    if figure:
+        _feasibility_figure(cfg, res)
+    return res
+
+
+def _feasibility_figure(cfg: Config, res: dict):
+    import matplotlib
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+    days = res["days"]; C = res["ceilings"]
+    fig, (a, b) = plt.subplots(1, 2, figsize=(7.2, 2.8), constrained_layout=True)
+    for key, lab, ls in (("SFS_point", "SFS, point-estimate objective", "-"), ("SFS_distributional", "SFS, distributional objective", "--")):
+        a.plot(days, [C[str(d)][key] for d in days], ls, marker="o", color="#2a78d6" if "point" in key else "#eb6834", label=lab)
+    a.plot(days, [C[str(d)]["SII"] for d in days], ":", color="#52514e", label="SII ceiling (any objective)")
+    a.set_xticks(days); a.set_xlabel("Lead (days)"); a.set_ylabel("Score"); a.set_ylim(0, 1.02); a.legend(frameon=False, fontsize=7)
+    l = np.arange(1, LBAND[1] + 1)
+    for k, d in enumerate(days):
+        b.plot(l, np.array(res["P_hat"][k])[1:LBAND[1] + 1], label=f"day {d}", color=plt.cm.viridis(k / max(1, len(days) - 1)))
+    b.set_xscale("log"); b.set_xlabel("Spherical-harmonic degree ℓ"); b.set_ylabel("Predictable fraction P̂(ℓ)")
+    b.set_ylim(0, 1.02); b.legend(frameon=False, fontsize=7, ncol=2)
+    fig.suptitle(f"Feasibility from the {res['model']} ensemble ({res['var']})", fontsize=9)
+    out = cfg.layout.figures; out.mkdir(parents=True, exist_ok=True)
+    fig.savefig(out / f"sfs_feasibility_{res['model']}_{res['var']}.png", dpi=200); plt.close(fig)

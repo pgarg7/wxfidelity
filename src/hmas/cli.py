@@ -9,9 +9,15 @@
     hmas composite                      HMAS tables, then Q and the RMSE-rank / HMAS-rank correlation
     hmas attribution                    objective vs architecture attribution
     hmas sfs [--day D --var V --pcs P]  SFS ceilings and Pareto front (no options: the paper's eight files)
-    hmas genesis score|summary|sensitivity
+    hmas genesis score|summary|sensitivity  (score --era5-only: ERA5's own tracks -> genesis_a/era5_reference)
     hmas tables                         every table of the paper from the per-file records, in dependency order
+    hmas run [--models ...]             every per-forecast stage, then every table
+    hmas evaluate MODEL [--no-stages]   one added forecast: its stages, every table with it included, its report card
+    hmas report MODEL [--day 5]         one forecast's report card (report.md, report.json, figures) from the tables
+    hmas demo make DIR                  a synthetic demo cohort with known answers (then: hmas --config DIR/hmas.toml run)
     hmas figures [NAME ...] [--list]    the paper's figures from the tables (the [figures] extra)
+    hmas prepare era5 [--inits ...] [--kinds verification tc_surface balance]   per-start-date ERA5 files (public ARCO-ERA5)
+    hmas prepare static | climatology [--inits ...]   land-sea mask; WB2 climatology for the start dates' days of year
     hmas prepare reference moments|reference [--days 1-366 --hours 0,6,12,18]
     hmas prepare cmorph [--start 2024-01-01 --end 2026-05-31]
     hmas prepare screen-temperature | screen-hazards [rain|wind|both] | select-dates | fonts | natural-earth
@@ -109,7 +115,13 @@ def _cmd_attribution(cfg, a):
 
 
 def _cmd_sfs(cfg, a):
-    from .sfs import sfs_all, sfs_pareto
+    from .sfs import ensemble_feasibility, sfs_all, sfs_pareto
+    if a.ensemble:
+        res = ensemble_feasibility(cfg, a.ensemble, a.var)
+        for d, c in res["ceilings"].items():
+            print(f"day {d:>2s}: SFS point {c['SFS_point']:.3f}  distributional {c['SFS_distributional']:.3f}  "
+                  f"(SFI ceiling point {c['SFI_point']:.3f}, SII ceiling {c['SII']:.3f}, information {c['info_rel_day1']:.3f})")
+        return
     if a.day is None:
         sfs_all(cfg, a.var)
     else:
@@ -122,7 +134,10 @@ def _cmd_genesis(cfg, a):
         from .cyclones import detect
         sys.exit(1 if detect.run(cfg, _inits(cfg, a), a.models, a.members, a.device, a.era5_only, overwrite=a.overwrite) else 0)
     if a.action == "score":
-        score_setting(cfg, a.setting, dist=a.dist, win=a.win, wind=a.wind)
+        if a.era5_only:                                    # ERA5's own tracks against IBTrACS -> genesis_a/era5_reference
+            score_setting(cfg, a.setting, glob="era5_*.json", out=cfg.layout.genesis / "era5_reference", dist=a.dist, win=a.win, wind=a.wind)
+        else:
+            score_setting(cfg, a.setting, dist=a.dist, win=a.win, wind=a.wind)
     elif a.action == "summary":
         per_model_summary(cfg, a.setting)
     else:
@@ -130,16 +145,30 @@ def _cmd_genesis(cfg, a):
 
 
 def _cmd_tables(cfg, a):
-    from .aggregate import STEPS
-    from .attribution import attribution
-    from .composite import activity_rank, hmas_tables
-    from .cyclones import run_sensitivity
-    from .sfs import sfs_all
-    for s in STEPS.values():
-        s(cfg)
-    hmas_tables(cfg); activity_rank(cfg); attribution(cfg); sfs_all(cfg)
-    if cfg.layout.genesis_tracks.is_dir():
-        run_sensitivity(cfg)
+    from .pipeline import tables
+    tables(cfg)
+
+
+def _cmd_run(cfg, a):
+    from .pipeline import run
+    sys.exit(1 if run(cfg, a.models, a.inits, a.device) else 0)
+
+
+def _cmd_evaluate(cfg, a):
+    from .evaluate import evaluate
+    r = evaluate(cfg, a.model, run_stages=not a.no_stages, device=a.device, report=not a.no_report, day=a.day)
+    sys.exit(1 if r["failures"] else 0)
+
+
+def _cmd_report(cfg, a):
+    from .report import write_report
+    write_report(cfg, a.model, day=a.day, out=a.out, with_figures=not a.no_figures)
+
+
+def _cmd_demo(cfg, a):
+    from . import demo
+    demo.make(a.dir, device=a.device)
+    print(f"next: hmas --config {Path(a.dir).resolve() / 'hmas.toml'} run")
 
 
 def _cmd_figures(cfg, a):
@@ -153,6 +182,9 @@ def _cmd_prepare(cfg, a):
     import datetime as dt
     from . import prepare
     what = a.what
+    if what in ("era5", "static", "climatology"):
+        from .prepare import era5 as m
+        return m.main(cfg, what, a.inits or (), a.kinds, a.jobs, a.overwrite)
     if what == "fonts":
         from .prepare import assets
         return assets.fonts(cfg.paths.fonts or "./hmas_data/fonts")
@@ -208,6 +240,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("attribution", help="objective vs architecture attribution"); s.set_defaults(fn=_cmd_attribution)
     s = sub.add_parser("sfs", help="SFS ceilings and Pareto front")
     s.add_argument("--day", type=int); s.add_argument("--var", default="u500"); s.add_argument("--pcs", default="monotone", choices=["monotone", "close"])
+    s.add_argument("--ensemble", metavar="MODEL", help="feasibility ceilings from this ensemble's own member agreement")
     s.set_defaults(fn=_cmd_sfs)
     s = sub.add_parser("genesis", help="cyclone genesis scores")
     s.add_argument("action", choices=["detect", "score", "summary", "sensitivity"]); s.add_argument("--setting", default="headline")
@@ -216,9 +249,22 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--run", action="store_true", help="with 'sensitivity': score all six settings first")
     s.set_defaults(fn=_cmd_genesis)
     s = sub.add_parser("tables", help="every table of the paper from the per-file records"); s.set_defaults(fn=_cmd_tables)
+    s = sub.add_parser("run", help="every per-forecast stage, then every table"); stage_args(s, members=False); s.set_defaults(fn=_cmd_run)
+    s = sub.add_parser("evaluate", help="evaluate one added forecast against the cohort"); s.add_argument("model")
+    s.add_argument("--no-stages", action="store_true", help="only the tables and the report (the stages have run)")
+    s.add_argument("--no-report", action="store_true"); s.add_argument("--day", type=int, default=5); s.add_argument("--device")
+    s.set_defaults(fn=_cmd_evaluate)
+    s = sub.add_parser("report", help="one forecast's report card"); s.add_argument("model"); s.add_argument("--day", type=int, default=5)
+    s.add_argument("--out", help="folder (default: <results>/reports/MODEL)"); s.add_argument("--no-figures", action="store_true")
+    s.set_defaults(fn=_cmd_report)
+    s = sub.add_parser("demo", help="write the synthetic demo cohort"); s.add_argument("action", choices=["make"]); s.add_argument("dir")
+    s.add_argument("--device"); s.set_defaults(fn=_cmd_demo)
     s = sub.add_parser("prepare", help="inputs built from public sources (the [prepare] extra)")
-    s.add_argument("what", choices=["reference", "cmorph", "screen-temperature", "screen-hazards", "select-dates", "fonts", "natural-earth"])
+    s.add_argument("what", choices=["era5", "static", "climatology", "reference", "cmorph", "screen-temperature", "screen-hazards", "select-dates", "fonts", "natural-earth"])
     s.add_argument("--start", default="2024-01-01"); s.add_argument("--end", default="2026-05-31")
+    s.add_argument("--inits", nargs="*", help="era5/climatology: start dates (default: the registry's)")
+    s.add_argument("--kinds", nargs="*", choices=["verification", "tc_surface", "balance"], help="era5: which files (default: all three)")
+    s.add_argument("--jobs", type=int, default=4, help="era5: parallel downloads"); s.add_argument("--overwrite", action="store_true")
     s.add_argument("args", nargs=argparse.REMAINDER, help="passed on (reference: moments|reference --days --hours --jobs --threads)")
     s.set_defaults(fn=_cmd_prepare)
     s = sub.add_parser("figures", help="the paper's figures from the tables")

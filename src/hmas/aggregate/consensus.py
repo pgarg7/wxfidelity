@@ -28,6 +28,11 @@ def _load(p):
         return meta, {k.replace("__", "/"): z[k] for k in z.files if k != "meta"}
 
 
+def _present(models, recs):
+    have = {o for meta, _ in recs for o in meta["objects"]}
+    return [m for m in models if f"{m}/m000" in have]
+
+
 def ecr_from_gram(G, idx):
     g = G[np.ix_(idx, idx)]; M = len(idx)
     S = g.sum() / M ** 2                         # <|e_bar|^2>
@@ -42,10 +47,11 @@ def mean_r(G, pairs):
 def consensus_tables(cfg: Config) -> dict:
     C, A = cfg.layout.consensus_inits, cfg.layout.aggregate_a
     POINT, DIST, block = cfg.registry.point, cfg.registry.distributional, cfg.numerics.bootstrap_block
-    AI = POINT + DIST
-    order = [f"{m}/m000" for m in AI] + ["gfs/m000"] + [f"{m}/m001" for m in DIST]
     files = sorted(p for p in Path(C).glob("consensus_*.npz") if not p.name.endswith(".partial.npz"))
     recs = [_load(f) for f in files]
+    POINT, DIST = _present(POINT, recs), _present(DIST, recs)   # forecasts without shared-error records are left out
+    AI = POINT + DIST
+    order = [f"{m}/m000" for m in AI] + ["gfs/m000"] + [f"{m}/m001" for m in DIST]
     days = list(recs[0][1]["days"])
     out = {"n_dates": len(recs), "days": days}
     for v in ("z500", "t850", "t2m", "u500"):

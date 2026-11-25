@@ -20,7 +20,7 @@ from ..config import Config
 from ..io.results import read_json, write_text
 from ..scores.spectral import info_scores
 from ._common import inits, load
-from .consensus import _load as _load_consensus
+from .consensus import _load as _load_consensus, _present
 
 
 def horizon(curve, days, thr=0.6):
@@ -66,9 +66,10 @@ def consensus_per_date(cfg: Config) -> dict:
     """Mean pairwise error correlation of each pair class for ONE start date (that date's Gram matrix), all 15 days.
     The summary (consensus tables) forms the correlation from Gram matrices summed over dates."""
     POINT, DIST = cfg.registry.point, cfg.registry.distributional
-    AI = POINT + DIST
     files = sorted(p for p in Path(cfg.layout.consensus_inits).glob("consensus_*.npz") if not p.name.endswith(".partial.npz"))
     recs = [_load_consensus(f) for f in files]
+    POINT, DIST = _present(POINT, recs), _present(DIST, recs)
+    AI = POINT + DIST
     order = [f"{m}/m000" for m in AI] + ["gfs/m000"] + [f"{m}/m001" for m in DIST]; k = {n: i for i, n in enumerate(order)}
     ai = [k[f"{m}/m000"] for m in AI]; pt = [k[f"{m}/m000"] for m in POINT]; ds = [k[f"{m}/m000"] for m in DIST]; gfs = k["gfs/m000"]
     classes = {"AI-AI": list(combinations(ai, 2)), "point-point": list(combinations(pt, 2)), "dist-dist": list(combinations(ds, 2)),

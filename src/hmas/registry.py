@@ -83,6 +83,17 @@ class Registry:
     def labels(self) -> dict[str, str]:
         return {m.name: m.label for m in self.models} | {"era5": "ERA5"}
 
+    def with_models(self, models) -> "Registry":
+        """A copy with forecasts added (dicts with the Model fields or Model objects), in the given order."""
+        import dataclasses
+        new = []
+        for m in models:
+            m = _checked(m if isinstance(m, Model) else Model(**m))
+            if m.name in self or any(x.name == m.name for x in new):
+                raise ValueError(f"model {m.name!r} is already in the registry")
+            new.append(m)
+        return dataclasses.replace(self, models=self.models + tuple(new))
+
     def __getitem__(self, name: str) -> Model:
         return self.by_name[name]
 
@@ -90,12 +101,17 @@ class Registry:
         return name in self.by_name
 
 
+def _checked(m: Model) -> Model:
+    if m.objective not in OBJECTIVES:
+        raise ValueError(f"model {m.name!r}: objective must be one of {OBJECTIVES}")
+    if not m.name or "_" in m.name or "/" in m.name or m.name == "era5":
+        raise ValueError(f"model name {m.name!r}: use letters and digits only (no '_' or '/'; file names are "
+                         "{model}_{init}_{member}), and not 'era5'")
+    return m
+
+
 def _from_mapping(d: dict[str, Any]) -> Registry:
-    models = []
-    for m in d.get("models", []):
-        if m.get("objective") not in OBJECTIVES:
-            raise ValueError(f"model {m.get('name')!r}: objective must be one of {OBJECTIVES}")
-        models.append(Model(**m))
+    models = [_checked(Model(**m)) for m in d.get("models", [])]
     names = [m.name for m in models]
     if len(set(names)) != len(names):
         raise ValueError("duplicate model names in the registry")

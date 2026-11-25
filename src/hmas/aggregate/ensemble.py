@@ -31,6 +31,8 @@ def ensemble_tables(cfg: Config) -> dict:
     for m in STOCH:
         fs = sorted(p for p in Path(EN).glob(f"{m}_*.npz") if not p.name.endswith(".partial.npz"))
         recs = [_load(f) for f in fs]
+        if not recs:                                   # a distributional model run with a single member
+            continue
         L = list(recs[0]["lead_hours"]); di = [L.index(24 * d) for d in DAYS]
         n = len(recs)
         t = {"model": m, "n_dates": n, "dates": [f.name.split("_")[1][:-4] for f in fs]}
@@ -38,6 +40,8 @@ def ensemble_tables(cfg: Config) -> dict:
             for reg in ("global", "nhx"):
                 for M in (2, 5, 10):
                     k = f"ensmean_rmse/{v}/{reg}/M{M}"
+                    if k not in recs[0]:                   # fewer members than M
+                        continue
                     t[f"ensmean_rmse_{v}_{reg}_M{M}"] = np.sqrt(np.mean([r[k][di] ** 2 for r in recs], 0)).tolist()
                     k = f"crps/{v}/{reg}/M{M}"
                     t[f"crps_{v}_{reg}_M{M}"] = np.mean([r[k][di] for r in recs], 0).tolist()

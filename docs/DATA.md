@@ -41,18 +41,23 @@ The paper's forecasts were produced with Earth2Studio 0.12.1rc0; producing forec
 
 ## ERA5 per start date (`[era5]`)
 
+`hmas prepare era5 --inits ...` builds the three per-start-date files from the public ARCO-ERA5 raw daily files (the
+sources recorded in the paper's files; the rebuilt balance file of 2024-01-10 is identical to the paper's; the
+verification and cyclone-surface files use the same reader), and
+`hmas prepare climatology --inits ...` fills the climatology files for those start dates' days of year from WeatherBench 2.
+
 | Setting | File | Content |
 |---|---|---|
 | `verification` | `era5_verif_{init}.nc` | `lead_hours`, `latitude`, `longitude`, `z500`, `t2m`, `u500`, `v500`, `t850`, `q700` at the forecast's valid times (same units as the forecasts) |
 | `tc_surface` | `era5_tc_{init}.nc` | `lead_hours`, `msl`, `u10m`, `v10m` |
-| `balance` | `era5_balance_{init}.nc` | `lead_hours` (72, 120, 360) and the nine balance snapshot variables |
+| `balance` | `era5_balance_{init}.nc` | `lead_hours` (72, 120, 360), the nine balance snapshot variables (`u850`, `v850`, `z850`, `t500`, `t600`, `t700`, `q500`, `q600`, `q850`) and `sp` |
 | `climatology` | `{var}.nc` for z500, t2m, u500, v500, t850, q700 | variable `{var}` of shape (hour = 0, 6, 12, 18; dayofyear = 1..366; 721; 1440), WeatherBench 2 convention (`dayofyear` is the ordinal day of the valid date) |
 
 ## Reference folder (`paths.reference`)
 
 | File or folder | Made by | Used by |
 |---|---|---|
-| `era5_static.nc` (`lsm`, 721 × 1440, `latitude` from 90°) | ERA5 land-sea mask | extremes, maps, cyclone genesis, screening |
+| `era5_static.nc` (`lsm`, 721 × 1440, `latitude` from 90°) | `hmas prepare static` (ERA5 land-sea mask) | extremes, maps, cyclone genesis, screening |
 | `t2m_reference/d{doy:03d}_h{HH}.npz` (`a`, `b`, `centre_year`, `sigma`, `tmin`, `tmax`) | `hmas prepare reference` | extremes, tail calibration, maps, screening |
 | `t2m_moments/` | `hmas prepare reference moments` | the reference step |
 | `ibtracs.csv` | IBTrACS since-1980 CSV (two header rows) | cyclones, date selection |

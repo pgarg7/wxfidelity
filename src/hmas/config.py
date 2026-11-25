@@ -188,6 +188,8 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None, *
     p = d["paths"]
     opt = lambda s: Path(s) if s else None
     registry = load_registry(d["registry"]["file"] or None)
+    if d["registry"].get("add"):
+        registry = registry.with_models(d["registry"]["add"])
     return Config(
         paths=Paths(results=Path(p["results"]), reference=Path(p["reference"]), era5=Path(p["era5"]),
                     fonts=opt(p["fonts"]), natural_earth=opt(p["natural_earth"])),

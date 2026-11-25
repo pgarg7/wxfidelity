@@ -19,6 +19,10 @@ from .match import LABELS, SETTINGS, load_ibtracs, score_setting
 _pk = lambda r: float(r["obs_peak_kt"]) if r["obs_peak_kt"] not in ("", "nan") else np.nan
 
 
+def _frac(a, b):
+    return a / b if b else np.nan
+
+
 def _read(folder):
     ev = list(csv.DictReader(open(folder / "events.csv"))); pf = list(csv.DictReader(open(folder / "per_file.csv")))
     by = defaultdict(list); fa = defaultdict(list)
@@ -39,9 +43,10 @@ def per_model_summary(cfg: Config, setting: str = "headline") -> list:
     for m in order:
         rs = by[m]; h = [r for r in rs if r["hit"] == "True"]
         s64 = [r for r in rs if _pk(r) >= 64]; sts = [r for r in rs if 34 <= _pk(r) < 64]
-        out.append(dict(model=m, family=fam[m], files=len(fa[m]), hit_all=len(h) / len(rs), hit_64=sum(r["hit"] == "True" for r in s64) / len(s64),
-                        hit_ts=sum(r["hit"] == "True" for r in sts) / len(sts), fa=np.mean(fa[m]),
-                        pos=np.median([float(r["pos_err_km"]) for r in h]), tim=np.median([float(r["time_err_h"]) for r in h]), n64=len(s64), nall=len(rs)))
+        out.append(dict(model=m, family=fam[m], files=len(fa[m]), hit_all=_frac(len(h), len(rs)), hit_64=_frac(sum(r["hit"] == "True" for r in s64), len(s64)),
+                        hit_ts=_frac(sum(r["hit"] == "True" for r in sts), len(sts)), fa=np.mean(fa[m]) if fa[m] else np.nan,
+                        pos=np.median([float(r["pos_err_km"]) for r in h]) if h else np.nan,
+                        tim=np.median([float(r["time_err_h"]) for r in h]) if h else np.nan, n64=len(s64), nall=len(rs)))
     buf = io.StringIO(newline="")
     w = csv.DictWriter(buf, fieldnames=list(out[0])); w.writeheader(); w.writerows(out)
     write_text(D / "per_model_summary.csv", buf.getvalue())
@@ -78,16 +83,20 @@ def sensitivity_table(cfg: Config) -> dict:
 
     def holds(f): return all(f(k) for k, _, _ in CFG)
     fam_mean = lambda k, fam, i: np.mean([res[(k, m)][i] for m in MODELS if FAM[m] == fam])
-    checks = {
-        "ERA5 hit rate exceeds every forecast": holds(lambda k: all(res[(k, "era5")][0] > res[(k, m)][0] for m in MODELS)),
-        "distributional mean false alarms > point mean": holds(lambda k: fam_mean(k, "distrib", 2) > fam_mean(k, "point", 2)),
-        "FengWu lowest hit rate": holds(lambda k: min(MODELS, key=lambda m: res[(k, m)][0]) == "fengwu"),
-        "FengWu and FuXi are the two lowest": holds(lambda k: set(sorted(MODELS, key=lambda m: res[(k, m)][0])[:2]) == {"fengwu", "fuxi"}),
-        "distributional mean hit rate within 5 points of point mean": holds(lambda k: abs(fam_mean(k, "distrib", 0) - fam_mean(k, "point", 0)) < 0.05),
-        "distributional mean hit rate > point mean": holds(lambda k: fam_mean(k, "distrib", 0) > fam_mean(k, "point", 0)),
-        "GFS hit rate >= median AI model": holds(lambda k: res[(k, "gfs")][0] >= np.median([res[(k, m)][0] for m in AI])),
-        "Pangu or Aurora best point model (>=64 kt)": holds(lambda k: max(POINT, key=lambda m: res[(k, m)][1]) in ("pangu", "aurora")),
-    }
+    # the paper's qualitative statements; a statement about named forecasts is checked only if the cohort has them
+    fams = set(FAM[m] for m in MODELS)
+    statements = [
+        ("ERA5 hit rate exceeds every forecast", set(), lambda: holds(lambda k: all(res[(k, "era5")][0] > res[(k, m)][0] for m in MODELS))),
+        ("distributional mean false alarms > point mean", {"@distrib", "@point"}, lambda: holds(lambda k: fam_mean(k, "distrib", 2) > fam_mean(k, "point", 2))),
+        ("FengWu lowest hit rate", {"fengwu"}, lambda: holds(lambda k: min(MODELS, key=lambda m: res[(k, m)][0]) == "fengwu")),
+        ("FengWu and FuXi are the two lowest", {"fengwu", "fuxi"}, lambda: holds(lambda k: set(sorted(MODELS, key=lambda m: res[(k, m)][0])[:2]) == {"fengwu", "fuxi"})),
+        ("distributional mean hit rate within 5 points of point mean", {"@distrib", "@point"}, lambda: holds(lambda k: abs(fam_mean(k, "distrib", 0) - fam_mean(k, "point", 0)) < 0.05)),
+        ("distributional mean hit rate > point mean", {"@distrib", "@point"}, lambda: holds(lambda k: fam_mean(k, "distrib", 0) > fam_mean(k, "point", 0))),
+        ("GFS hit rate >= median AI model", {"gfs"}, lambda: holds(lambda k: res[(k, "gfs")][0] >= np.median([res[(k, m)][0] for m in AI]))),
+        ("Pangu or Aurora best point model (>=64 kt)", {"pangu", "aurora"}, lambda: holds(lambda k: max(POINT, key=lambda m: res[(k, m)][1]) in ("pangu", "aurora"))),
+    ]
+    have = set(MODELS) | {f"@{f}" for f in fams}
+    checks = {c: f() for c, need, f in statements if need <= have}
     json_out = {c: bool(v) for c, v in checks.items()}
     write_text(G / "sensitivity_checks.json", json.dumps(json_out, indent=1))
     for c, v in checks.items():

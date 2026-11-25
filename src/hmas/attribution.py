@@ -33,10 +33,11 @@ def perm(v, g, rng, n=20000):
 
 def attribution(cfg: Config) -> dict:
     A, OUT, reg, num = cfg.layout.aggregate_a, cfg.layout.aggregate_b, cfg.registry, cfg.numerics
-    AI = reg.ai
+    AI = [m for m in reg.ai if reg[m].architecture]
     OBJ = {m: 0 if reg[m].objective == "point" else 1 for m in AI}
     arch = reg.architecture
-    fam_order = reg.extra.get("orders", {}).get("attribution_families", AI)
+    stored = reg.extra.get("orders", {}).get("attribution_families", AI)
+    fam_order = [m for m in stored if m in AI] + [m for m in AI if m not in stored]
     FAM = {m: arch[m] for m in fam_order}
     PAIRS = [tuple(p) for p in reg.pairs]
     T = read_json(A / "model_tables.json"); days = T["meta"]["days"]; T = T["tables"]

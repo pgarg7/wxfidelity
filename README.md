@@ -66,10 +66,28 @@ The input formats are in [docs/DATA.md](docs/DATA.md); the forecasts, start date
 registry [hmas/data/paper.toml](src/hmas/data/paper.toml) (replace it with `[registry] file = ...` to assess your own
 cohort).
 
+### Worked examples
+
+Four tutorials, each with a script in [examples/](examples/) that runs on the built-in demo data (a synthetic cohort
+with known answers, `hmas demo make DIR`; about 2 GB and 10 minutes with a GPU):
+
+| Tutorial | Script | Shows |
+|---|---|---|
+| [1. The demo cohort, end to end](docs/tutorials/01_demo.md) | `01_demo_end_to_end.py` | every stage and table; Theorem 1 on data (same information, different activity) |
+| [2. Evaluate a new model](docs/tutorials/02_evaluate_a_new_model.md) | `02_evaluate_new_model.py` | `[[registry.add]]` and `hmas evaluate MODEL`: a new forecast ranked against a cohort (the demo's or the paper's 14) |
+| [3. A one-model report card](docs/tutorials/03_report_card.md) | `03_report_card.py` | `hmas report MODEL`: every score of one forecast against the cohort, with figures |
+| [4. SFS from your own ensemble](docs/tutorials/04_sfs_your_ensemble.md) | `04_sfs_your_ensemble.py` | `hmas sfs --ensemble MODEL`: feasibility ceilings from one ensemble's member agreement |
+
+```bash
+python examples/01_demo_end_to_end.py ./hmas_demo && python examples/02_evaluate_new_model.py ./hmas_demo
+python examples/03_report_card.py ./hmas_demo && python examples/04_sfs_your_ensemble.py ./hmas_demo
+```
+
 ### Reproducing the paper
 
 ```bash
 # 1. inputs built from public data
+hmas prepare era5 && hmas prepare static && hmas prepare climatology  # ERA5 per start date, land-sea mask, WB2 climatology
 hmas prepare reference moments && hmas prepare reference reference   # trend-aware T2M reference (ARCO-ERA5)
 hmas prepare cmorph
 hmas prepare fonts && hmas prepare natural-earth
@@ -125,12 +143,17 @@ Full definitions, the companion PCS, the five weighting schemes and every other 
 | Command | Does |
 |---|---|
 | `hmas config show\|check\|init` | settings |
-| `hmas prepare reference\|cmorph\|screen-temperature\|screen-hazards\|select-dates\|fonts\|natural-earth` | inputs from public data |
+| `hmas prepare era5\|static\|climatology\|reference\|cmorph\|screen-temperature\|screen-hazards\|select-dates\|fonts\|natural-earth` | inputs from public data |
 | `hmas stream\|events\|beta\|ensemble\|consensus [--inits ...] [--models ...] [--device cuda:0]` | per-forecast stages |
 | `hmas maps`, `hmas genesis detect` | event-map crops; cyclone detection and tracking |
 | `hmas aggregate [STEP ...]`, `hmas composite`, `hmas attribution`, `hmas sfs` | the tables |
 | `hmas genesis score\|summary\|sensitivity [--run]` | cyclone-genesis scores |
 | `hmas tables` | every table, in dependency order |
+| `hmas run [--models ...]` | every per-forecast stage, then every table |
+| `hmas evaluate MODEL [--no-stages]` | one added forecast: its stages, every table with it included, its report card |
+| `hmas report MODEL [--day D]` | one forecast's report card (report.md, report.json, figures) |
+| `hmas sfs --ensemble MODEL` | SFS ceilings from one ensemble's own predictable fraction |
+| `hmas demo make DIR` | the synthetic demo cohort with known answers |
 | `hmas figures [NAME ...] [--list]` | the figures |
 | `hmas parity --stored DIR` | compare with stored results |
 

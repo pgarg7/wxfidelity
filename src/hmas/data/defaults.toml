@@ -45,3 +45,7 @@ thermal_wind_snapshot_h = 120              # thermal-wind term of PCS from the 1
 
 [registry]
 file = ""                                  # optional replacement for the packaged registry (data/paper.toml)
+# Forecasts added to the registry, e.g. to evaluate your own model against the paper's cohort:
+#   [[registry.add]]
+#   name = "mymodel"; label = "My model"; objective = "point"; architecture = "transformer"; color = "#7f7f7f"; marker = "o"
+add = []

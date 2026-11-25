@@ -14,11 +14,13 @@ atomic and finished outputs are skipped (`--overwrite` to redo).
 | `consensus_a/per_init/consensus_{init}.npz` | `hmas consensus` | error Gram matrices and cross-spectra |
 | `genesis_a/tracks/` | `hmas genesis detect` | detected tracks (JSON) |
 | `genesis_a/scores_headline/`, `genesis_a/sens_*/`, `genesis_a/sensitivity_*` | `hmas genesis sensitivity --run` | matching CSVs, per-model summary, sensitivity table and checks |
+| `genesis_a/era5_reference/` | `hmas genesis score --era5-only` | ERA5's own tracks scored against IBTrACS (the reference hit rate) |
 | `maps_a/crops/` | `hmas maps` | T2M crops of the six temperature cases |
-| `aggregate_a/*.json` | `hmas aggregate`, `hmas composite`, `hmas sfs` | `model_tables`, `era5_spectra`, `skill_curves_6h`, `event_tables`, `ensemble_tables`, `consensus_tables`, `skill_daily`, `case_tables`, `ke_spectra`, `per_date_tables`, `hmas_tables`, `activity_rank`, `sfs_pareto_day{3,5,10,15}_u500_{monotone,close}` |
+| `aggregate_a/*.json` | `hmas aggregate`, `hmas composite`, `hmas sfs` | `model_tables`, `era5_spectra`, `skill_curves_6h`, `event_tables`, `ensemble_tables`, `consensus_tables`, `skill_daily`, `case_tables`, `ke_spectra`, `per_date_tables`, `hmas_tables`, `activity_rank`, `sfs_pareto_day{3,5,10,15}_u500_{monotone,close}`; `sfs_feasibility_{model}_{var}` (`hmas sfs --ensemble`) |
 | `aggregate_b/*.json` | `hmas aggregate beta`, `hmas attribution` | `beta_tables`, `attribution` |
 | `figures_a/table_hmas_day{3,5,15}.csv` | `hmas composite` | the HMAS tables of the supplement |
-| `figures_e/` | `hmas figures` | every figure: PDF, 600-dpi PNG, TIFF and the source-data CSV |
+| `figures_e/` | `hmas figures` | every figure: PDF, 600-dpi PNG, TIFF and the source-data CSV; `sfs_feasibility_{model}_{var}.png` (`hmas sfs --ensemble`) |
+| `reports/{model}/` | `hmas report`, `hmas evaluate` | `report.md`, `report.json` and five figures (components, spectra, skill, energy_balance, tails) |
 | `screening/` | `hmas prepare screen-* / select-dates` | screening tables and `proposed_dates.json` |
 | `logs/{stage}/errors.log` | every stage | failures (the run carries on and reports them) |
 

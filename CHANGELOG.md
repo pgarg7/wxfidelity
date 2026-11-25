@@ -28,6 +28,19 @@ The analysis of the revised paper. Definitions change, so scores are not compara
 - Data preparation from public sources (`hmas prepare`): the trend-aware T2M reference from ARCO-ERA5, CMORPH, the
   date screening and selection, fonts and Natural Earth layers.
 - Parity checks against stored results (`hmas parity`), a registry of the paper's cohort, CITATION.cff.
+- Evaluating a new model: `[[registry.add]]` in hmas.toml appends forecasts to the registry; `hmas evaluate MODEL` runs
+  its stages, every table with it included and its report card; `hmas run` runs every stage and table.
+- `hmas report MODEL`: a one-forecast report card (report.md, report.json, five figures) placing every score against
+  the cohort.
+- `hmas sfs --ensemble MODEL` and `hmas.sfs.predictable_fraction` / `feasibility`: SFS ceilings from one ensemble's
+  own member agreement.
+- `hmas demo make DIR`: a synthetic demo cohort with known answers (Theorem 1 on data); four worked examples
+  (`examples/01`–`04`) and tutorials (`docs/tutorials/`), run by the tests.
+- `hmas prepare era5|static|climatology`: the per-start-date ERA5 files, the land-sea mask and the WB2 climatology
+  subset from public sources (the code that wrote the paper's files was not kept; the rebuilt balance file of
+  2024-01-10 and the static file are identical to the paper's).
+- Robustness for other cohorts: model names are checked (letters and digits); the error-doubling window uses the
+  available leads in 24–120 h; tables skip forecasts without records; genesis summaries of empty groups are NaN.
 
 ### Removed
 - `HMASEvaluator`, `HMASResult`, `MetricsComputer`, `NetCDFForecastStore`, `ERA5VerificationSource`,
