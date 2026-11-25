@@ -32,7 +32,9 @@ names use letters and digits only.
 HMAS reads one netCDF file per start date and member, `{model}_{init}_{member}.nc` ([docs/DATA.md](../DATA.md)):
 
 - **Grid:** 0.25° (721 × 1440).
-- **Leads:** 0–360 h, 6-hourly (the leads of the ERA5 files; the demo's are daily).
+- **Leads:** 0–360 h, 6-hourly (the leads of the ERA5 files; the demo's are daily). Shorter runs (e.g. 7 or 10 days)
+  also work: they are scored at the days they reach, and the cohort's ASI then uses the window every forecast reaches
+  ([docs/METRICS.md](../METRICS.md), "Shorter forecasts").
 - **Variables:** z500, t850, u500, v500, q700, t2m, msl, u10m, v10m.
 - **Balance snapshots:** u, v and z at 850 hPa; t at 500/600/700 hPa; q at 500/600/850 hPa.
 - **Optional:** 6-hourly precipitation.

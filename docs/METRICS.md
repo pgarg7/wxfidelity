@@ -35,7 +35,7 @@ on degrees 1–200.
 | τ_d, error-doubling time | 0.10 | ln 2 / slope of a log-linear fit of global Z500 RMSE over 24–120 h (lead 0 excluded), / 48 h, capped at 1 |
 | EES, extreme-event skill | 0.15 | tail information FI_tail = 1 − α of 2 m temperature at day 5, warm and cold tails averaged (the day-5 value at every HMAS day) |
 | PCS, physical consistency | 0.15 | mean over the divergence ratio, the geostrophic residual (at the HMAS day) and the thermal-wind residual (120 h snapshot) of 1 − min(1, R_i / 2R_i,ERA5): ERA5 scores 0.5, more balanced forecasts score higher |
-| ASI, autoregressive stability | 0.20 | max(0, 1 − \|γ\| T / ln 2), γ the slope of log KE(500 hPa) against lead over 6–360 h (lead 0 excluded), T the window length |
+| ASI, autoregressive stability | 0.20 | max(0, 1 − \|γ\| T / ln 2), γ the slope of log KE(500 hPa) against lead over 6–360 h (lead 0 excluded), T the window length; with a shorter forecast in the cohort, every forecast's ASI uses the window they all reach (recorded as `asi_window_h` in `model_tables.json`) |
 
 * **Companion PCS** (closeness to ERA5): 1 − min(1, \|ln(R_i / R_i,ERA5)\|); HMAS with it is reported as HMAS_c.
 * **HMAS-6** keeps the original submission's six components and weights (SFI 0.20, ℓ_eff 0.15, τ_d 0.15, EES 0.15,
@@ -106,3 +106,24 @@ detection, stitching and matching as in [GENESIS_PROTOCOL.md](GENESIS_PROTOCOL.m
 
 Moving-block bootstrap over start dates in time order (blocks of 3, 2000 resamples, seed 20261023) for means, and a
 delete-one-block jackknife for ratio statistics; all intervals are 90 %.
+
+## Shorter forecasts
+
+Forecasts shorter than 15 days (holding the first leads of the ERA5 files) are scored at the leads they reach. Every
+score at a day beyond the last lead is "not available" (NaN in the tables; "–" in report cards), and such forecasts
+have no rank at that day.
+
+| Score | Rule |
+|---|---|
+| ASI | computed for the whole cohort over the window every forecast reaches, so a ranking stays fair; it then differs from the paper's 6–360 h ASI |
+| τ_d | needs the complete 24–120 h window |
+| EES | needs day 5 |
+| PCS | needs the 120 h thermal-wind snapshot |
+| HMAS | needs at least 120 h; it is then defined at the HMAS days the forecast reaches |
+| Genesis scores | count storms that form up to 216 h, or up to 24 h before a shorter forecast ends |
+| Shared error | at each day, uses the forecasts that reach it |
+| Pareto front, attribution, rank correlations | use the forecasts that have the quantity |
+
+With only 15-day forecasts all of this reduces to the paper's definitions, and the paper's tables are reproduced
+exactly.
+

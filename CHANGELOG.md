@@ -49,6 +49,11 @@ The analysis of the revised paper. Definitions change, so scores are not compara
   - `--dry-run` on evaluate, run, convert and prepare; `--json` on doctor, validate, convert, evaluate, report and
     parity;
   - documented exit codes (0 / 1 / 2); the `[convert]` extra.
+- Shorter medium-range forecasts (e.g. 7 or 10 days) run through every stage and table:
+  - scores at days they do not reach are "not available";
+  - ASI uses the window every forecast in the cohort reaches;
+  - rankings, Pareto front, attribution, rank correlations and shared error use the forecasts that have the quantity.
+  With 15-day forecasts nothing changes (docs/METRICS.md, "Shorter forecasts").
 - The data preparation no longer needs zarr: the climatology is read block by block with numcodecs.
 - Robustness for other cohorts: the resampling block is shortened for cohorts of fewer than 9 start dates (the
   paper's 30 keep blocks of 3); genesis scoring uses only the registry's forecasts; model names are checked (letters and digits); the error-doubling window uses the

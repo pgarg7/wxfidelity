@@ -52,8 +52,11 @@ pytest -q                                                     # ~1 minute
 
 **What the output must contain:**
 - **Grid:** 0.25° global (721 × 1440 or 720 × 1440). There is no regridding here.
-- **Leads:** 0–360 h every 6 h. Shorter forecasts are not supported. (Exactly: the leads of the ERA5 files, which
-  `hmas prepare era5` writes every 6 h; the demo's are daily.)
+- **Leads:** 0–360 h every 6 h for every score. Shorter medium-range forecasts (e.g. 7 or 10 days) also work: they
+  must start at 0 h without gaps (exactly: the first leads of the ERA5 files, which `hmas prepare era5` writes every
+  6 h; the demo's are daily). Scores at days they do not reach are "not available". HMAS needs at least 120 h. ASI is
+  then computed for the whole cohort over the window every forecast reaches, so tell the user it differs from the
+  paper's 6–360 h ASI.
 - **Start dates:** the cohort's (the paper's 30 are listed in `src/hmas/data/paper.toml`; `hmas doctor` says which have files).
 - **Variables:** z500, t850, u500, v500, q700, t2m, msl, u10m, v10m.
 - **For the balance score:** u, v, z at 850 hPa; t at 500/600/700 hPa; q at 500/600/850 hPa.
@@ -211,7 +214,7 @@ automatically.
 | Symptom | Fix |
 |---|---|
 | `validate`: z500 median ~ 55,000 | geopotential, not height: `convert` divides by 9.80665 (check its `units` note) |
-| `validate`/`convert`: leads end at 240 h | HMAS needs 15-day runs; rerun the model to 360 h |
+| `validate`/`convert`: "the forecasts end at 240 h" (a warning) | fine: scored at the leads reached; HMAS at day 15 and the day-15 scores are "not available", and the cohort's ASI uses the common window |
 | `convert`: grid not 0.25° | regrid to the ERA5 0.25° grid first (e.g. xesmf, CDO `remapbil`), then convert |
 | `convert`: cannot find a variable | `--map TARGET=NAME[@LEVEL]`; `convert --dry-run` lists what the sources hold |
 | no `physical_balance_snapshots` | add the pressure levels listed above; without them PCS, and so HMAS, are undefined |

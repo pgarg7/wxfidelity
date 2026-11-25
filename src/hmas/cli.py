@@ -392,7 +392,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--members", type=int, help="convert the first N members only")
     s.add_argument("--tp", choices=["interval", "accumulated"], help="precipitation 'tp': per 6 h or accumulated since the start")
     s.add_argument("--out", help="output folder (default: the [forecasts] location of hmas.toml)")
-    s.add_argument("--allow-short", action="store_true", help="write forecasts shorter than 360 h (for checking only; the stages refuse them)")
+    s.add_argument("--allow-short", action="store_true", help="write leads with gaps or another step anyway (for checking only; the stages refuse them)")
     s.add_argument("--overwrite", action="store_true"); s.add_argument("--dry-run", action="store_true"); s.add_argument("--json", action="store_true")
     s.set_defaults(fn=_cmd_convert)
     s = sub.add_parser("doctor", help="what is installed, what exists, what is missing, and the next commands")

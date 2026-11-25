@@ -75,11 +75,14 @@ def score_file(path, storms, dist_km=500.0, win_h=72.0, exist_km=300.0, wind_min
     d = json.load(open(path))
     init = dt.datetime.strptime(path.name.split("_")[1], "%Y%m%dT%H%M%SZ")
     tracks = d["tracks"] if wind_min is None else wind_filter(d["tracks"], wind_min)
+    # genesis events up to 216 h, or 24 h before a shorter forecast ends (the 240 h detection window minus 24 h)
+    reach = max((int(h) for h in d.get("n_nodes", {})), default=240)
+    max_lag = min(216, reach - 24)
     events, existing = [], []
     for s in storms.values():
         g = s["genesis"][0]
         lag = (g - init).total_seconds() / 3600
-        if 6 <= lag <= 216:
+        if 6 <= lag <= max_lag:
             events.append((s, lag))
         elif lag < 6 and any(p[0] == init for p in s["pts"]):
             existing.append(s)

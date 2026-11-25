@@ -55,6 +55,13 @@ def model_tables(cfg: Config) -> dict:
                 pooled["n_members"] = np.array(len(recs))
                 per["pooled"].append(pooled); per["pooled_dates"].append(i)
         store[m] = per
+    # ASI over the window every forecast reaches (all of 6..360 h unless a shorter forecast is in the cohort)
+    last = len(L) - 1
+    for m in MODELS:
+        for r in store[m]["m000"] + store[m]["pooled"]:
+            fin = np.flatnonzero(np.isfinite(np.asarray(r["ke500"], float)))
+            if len(fin):
+                last = min(last, int(fin[-1]))
     # ---------------------------------------------------------------- tables
     tab = {}
     for m in MODELS:
@@ -103,14 +110,23 @@ def model_tables(cfg: Config) -> dict:
                 t[f"IE2_{v}"] = s["IE2"].astype(np.float32).tolist(); t[f"NE2_{v}"] = s["NE2"].astype(np.float32).tolist()
                 t[f"sigma_pos_km_{v}"] = [fit_position_sigma(s["R"][j]) * RADIUS / 1e3 for j in range(len(DAYS))]
                 t[f"sigma_pos_info_km_{v}"] = [fit_position_sigma(np.clip(s["FI"][j], 1e-6, None)) * RADIUS / 1e3 for j in range(len(DAYS))]
+                gone = [j for j in range(len(DAYS)) if not (np.isfinite(Ef.mean(0)[j]).all() and np.isfinite(C.mean(0)[j]).all())]
+                for j in gone:                              # days a shorter forecast does not reach: not available
+                    for q in ["SFI", "SII", "l_eff", "l_info", "FI_band", "sigma_pos_km", "sigma_pos_info_km"]:
+                        t[f"{q}_{v}"][j] = float("nan")
+                    for q in ["SFI", "SII", "l_eff", "l_info", "FI_band"]:
+                        for b in t[f"{q}_{v}_ci"]:
+                            b[j] = float("nan")
+                    for q in ["R", "FI", "rho2", "beta", "IE2", "NE2"]:
+                        t[f"{q}_{v}"][j] = [float("nan")] * len(t[f"{q}_{v}"][j])
             # energy (ASI per date, then mean), KE ratio to ERA5 and to the climatological-mean floor
             ke = np.stack([r["ke500"] for r in recs]); ke_e = np.stack([era[i]["ke500"] for i in dates])
             ke_floor = np.stack([era[i]["ke500_climmean"] for i in dates])
             hours = np.array(L, float)
-            T = hours[-1] - hours[1]
+            T = hours[last] - hours[1]
 
             def asi(k):
-                g = np.polyfit(hours[1:], np.log(k[1:]), 1)[0]          # lead 0 excluded
+                g = np.polyfit(hours[1:last + 1], np.log(k[1:last + 1]), 1)[0]          # lead 0 excluded
                 return max(0.0, 1 - abs(g) * T / np.log(2))
             t["ASI"] = float(np.mean([asi(k) for k in ke])); t["ASI_ci"] = ci90(np.array([np.mean([asi(k) for k in ke[b]]) for b in boot[:500]])).tolist()
             t["KE_ratio_era5"] = (ke[:, di] / ke_e[:, di]).mean(0).tolist()
@@ -129,7 +145,7 @@ def model_tables(cfg: Config) -> dict:
             # error-doubling time from a fixed early window (true leads 24-120 h), lead 0 excluded
             z = np.stack([r["rmse/z500/global"] for r in recs])
             w = [L.index(h) for h in range(24, 121, 6) if h in L]   # 6-hourly in the paper; daily leads also work
-            slopes = [np.polyfit(hours[w], np.log(zz[w]), 1)[0] for zz in z]
+            slopes = [np.polyfit(hours[w], np.log(zz[w]), 1)[0] if np.isfinite(zz[w]).all() else np.nan for zz in z]
             t["tau_d_hours"] = float(np.log(2) / np.mean(slopes))
             tab[key] = t
     # ERA5 reference values
@@ -140,6 +156,8 @@ def model_tables(cfg: Config) -> dict:
                    "KE_climmean": np.stack([era[i]["ke500_climmean"][di] for i in I]).mean(0).tolist(),
                    **{f"bal_snap_{h}": np.stack([era[i][f"balance_snap/{h}"] for i in I]).mean(0).tolist() for h in (72, 120, 360)}}
     meta = {"inits": I, "days": DAYS, "nboot": NBOOT, "block": BLOCK, "models": MODELS, "family": FAMILY}
+    if last < len(L) - 1:                        # recorded only when a shorter forecast set a common ASI window
+        meta["asi_window_h"] = [float(L[1]), float(L[last])]
     out = {"meta": meta, "tables": tab}
     write_text(OUT / "model_tables.json", json.dumps(out))
     print(f"aggregated {len(tab)} tables (each forecast's m000, pooled ensemble members, ERA5) over {n} dates -> {OUT / 'model_tables.json'}")

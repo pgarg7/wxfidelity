@@ -25,6 +25,7 @@ from ..backends import torch_ops as gcore
 from ..config import Config
 from ..constants import BANDS, BG_VARS, CLIM_VARS, LAT, SPEC_VARS, VARS
 from ..io.results import save_npz
+from ._leads import check_prefix, pad
 from ..io.storage import ForecastFields, open_store
 from ..sphere.grid import area_mean, to_721
 from ..sphere.sht import Spectral
@@ -72,6 +73,22 @@ class ERA5Init:
             for v in SNAP_VARS:
                 self.snap[v] = {h: np.array(d[v][sl.index(h)], dtype=np.float64) for h in sl}
             self.snap_leads = sl
+
+
+def _truncated(era: "ERA5Init", n: int) -> "ERA5Init":
+    """A view of the ERA5 reference on its first n leads (for a forecast that stops earlier)."""
+    import copy
+    e = copy.copy(era)
+    e.leads = era.leads[:n]
+    e.f = {k: v[:n] for k, v in era.f.items()}
+    e.clim = {k: v[:n] for k, v in era.clim.items()}
+    e.g = {k: v[:n] for k, v in era.g.items()}
+    e.gclim = {k: v[:n] for k, v in era.gclim.items()}
+    e.spec = {v: {kk: a[:n] for kk, a in d.items()} for v, d in era.spec.items()}
+    last = int(e.leads[-1])
+    e.snap_leads = [h for h in era.snap_leads if h <= last]
+    e.snap = {v: {h: a for h, a in d.items() if h <= last} for v, d in era.snap.items()}
+    return e
 
 
 def read_forecast(source) -> ForecastFields:
@@ -206,7 +223,14 @@ def run(cfg: Config, inits, models=None, members: str = "all", device: str | Non
             t1 = time.time()
             try:
                 ff = read_forecast(store.read(model, init, member)); t2 = time.time()
-                res = analyse_fields(ff, model, init, member, reg.family[model], era, sp, tw); del ff
+                n, N = check_prefix(ff.lead_hours, era.leads), len(era.leads)
+                res = analyse_fields(ff, model, init, member, reg.family[model], era if n == N else _truncated(era, n), sp, tw)
+                if n < N:                                              # a shorter forecast: NaN beyond its last lead
+                    pad(res, n, N); res["lead_hours"] = np.array(era.leads)
+                    for h in era.snap_leads:
+                        res.setdefault(f"balance_snap/{h}", np.full(4, np.nan))
+                    res["last_lead_h"] = int(ff.lead_hours[-1])
+                del ff
                 runner.mirror(save_record(res, path))
                 print(f"[{init}] {name}: read {t2 - t1:.0f}s, analyse {time.time() - t2:.0f}s", flush=True)
             except Exception as e:                                     # noqa: BLE001 - logged, the run carries on

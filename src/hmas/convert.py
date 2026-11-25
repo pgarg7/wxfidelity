@@ -22,9 +22,10 @@ mm -> m; latitudes south to north are flipped; longitudes -180..180 are rolled t
 hPa; the ensemble members become m000, m001, ...; the balance snapshots (u850, v850, z850, t500, t600, t700, q500,
 q600, q850 at 72, 120, 360 h) are taken from the pressure levels.
 
-Refused, with the reason: a grid other than 0.25 degrees (no regridding here), forecasts shorter than 360 h or not
-6-hourly (HMAS needs 15-day forecasts; ``--allow-short`` writes them anyway, for checking a conversion only), or a
-missing required variable. Precipitation is optional: ``tp06``/``total_precipitation_6hr`` are taken as 6-hour
+Shorter forecasts (e.g. 10 days) are converted with a note of the scores they cannot have; they must hold the first
+leads of the ERA5 files without gaps. Refused, with the reason: a grid other than 0.25 degrees (no regridding here),
+leads with gaps or another step (``--allow-short`` writes them anyway, for checking a conversion only), or a missing
+required variable. Precipitation is optional: ``tp06``/``total_precipitation_6hr`` are taken as 6-hour
 totals; for ``tp`` say ``--tp accumulated`` (since the start, e.g. IFS) or ``--tp interval`` (per 6 h).
 """
 from __future__ import annotations
@@ -468,16 +469,20 @@ def plan(cfg: Config, model: str, sources: list[Source], mapping=None, inits=Non
     lacking = [h for h in std if h not in common]
     if lacking:
         last = max(common) if common else 0
-        if last < 360:
-            msg = f"the forecasts end at {last:g} h; HMAS needs 15-day forecasts (0..360 h every 6 h, the leads of the ERA5 files)"
+        reached = [h for h in std if h <= last]
+        if reached and all(h in common for h in reached) and len(reached) >= 2:
+            # a shorter forecast with the first leads of the ERA5 files: scored at the leads it reaches
+            from .validate import reach_note
+            p.warnings.append(reach_note(last, std[-1]))
+            p.leads = reached
         else:
             msg = (f"leads {', '.join(f'{h:g}' for h in lacking[:6])}{' ...' if len(lacking) > 6 else ''} h are missing "
-                   "(HMAS needs 0..360 h every 6 h, the leads of the ERA5 files)")
-        if not allow_short:
-            raise ConvertError(msg + "; --allow-short writes the leads there are, for checking a conversion only "
-                               "(the stages refuse such files)")
-        p.warnings.append(msg + " (written anyway: --allow-short)")
-        p.leads = [h for h in std if h in common]
+                   f"(HMAS needs 0, 6, 12, ... h without gaps, the leads of the ERA5 files, up to 360 h)")
+            if not allow_short:
+                raise ConvertError(msg + "; --allow-short writes the leads there are, for checking a conversion only "
+                                   "(the stages refuse such files)")
+            p.warnings.append(msg + " (written anyway: --allow-short)")
+            p.leads = [h for h in std if h in common]
     else:
         p.leads = std
     if p.snapshots and not [h for h in SNAPSHOT_LEADS if float(h) in p.leads]:

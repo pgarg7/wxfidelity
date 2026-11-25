@@ -32,13 +32,16 @@ def beta_tables(cfg: Config) -> dict:
         t = {}
         for sign in ("warm", "cold"):
             regs = sorted({k.split("/")[2] for k in recs[0] if k.startswith(f"t2m_ftail2/{sign}/") and "global_land" not in k})
-            S = np.array([[sum(r[f"t2m_ftail2/{sign}/{g}/d{d}"] for g in regs) for d in DAYS] for r in recs])   # (dates, days, 7)
+            # days a shorter forecast does not reach have no record: zeros, so the ratios below are NaN there
+            get = lambda r, k, g: r[k] if k in r else np.zeros_like(r[f"t2m_ftail2/{sign}/{g}/d1"])
+            S = np.array([[sum(get(r, f"t2m_ftail2/{sign}/{g}/d{d}", g) for g in regs) for d in DAYS] for r in recs])   # (dates, days, 7)
             stat = lambda ix: S[ix].sum(0)[:, 5] / S[ix].sum(0)[:, 4]
             t[f"t2m_{sign}_beta_fc"] = stat(np.arange(len(recs))).tolist()
             t[f"t2m_{sign}_beta_fc_ci"] = jackknife_ci90(stat, len(recs), block).tolist()
             t[f"t2m_{sign}_n_fc"] = S.sum(0)[:, 6].tolist()
         regs = sorted({k.split("/")[1] for k in recs[0] if k.startswith("wind_ftail99/")})
-        W = np.array([[sum(r[f"wind_ftail99/{g}/d{d}"] for g in regs) for d in DAYS] for r in recs])
+        getw = lambda r, k, g: r[k] if k in r else np.zeros_like(r[f"wind_ftail99/{g}/d1"])
+        W = np.array([[sum(getw(r, f"wind_ftail99/{g}/d{d}", g) for g in regs) for d in DAYS] for r in recs])
         stat = lambda ix: W[ix].sum(0)[:, 5] / W[ix].sum(0)[:, 4]
         t["wind99_beta_fc"] = stat(np.arange(len(recs))).tolist(); t["wind99_beta_fc_ci"] = jackknife_ci90(stat, len(recs), block).tolist()
         out["tables"][m] = t

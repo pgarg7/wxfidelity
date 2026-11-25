@@ -53,7 +53,7 @@ def test_forecast_writer_is_atomic(tmp_path):
     (lambda d: d["u500"].__setitem__(slice(None), 0.0), "constant"),
     (lambda d: d["longitude"].__setitem__(slice(None), np.arange(1440) * 0.25 - 180), "roll longitudes"),
     (lambda d: d["lead_hours"].__setitem__(slice(None), [0, 6, 18]), "every 6 h"),
-    (lambda d: d["lead_hours"].__setitem__(slice(None), [0, 3, 6]), "15-day"),
+    (lambda d: d["lead_hours"].__setitem__(slice(None), [0, 3, 6]), "every 6 h"),
 ])
 def test_validate_catches_each_fault(tmp_path, fault, expect):
     from hmas.validate import check_file
@@ -70,7 +70,8 @@ def test_validate_short_forecast_and_missing_group(tmp_path):
     from hmas.validate import check_file
     fs, _ = check_file(_write(tmp_path / "a.nc", leads=[0, 6, 12], snapshots=False), "a.nc", list(range(0, 361, 6)))
     msgs = " ".join(f.message for f in fs)
-    assert "15-day" in msgs and "physical_balance_snapshots" in msgs
+    assert "end at 12 h" in msgs and "no HMAS" in msgs and "physical_balance_snapshots" in msgs
+    assert not [f for f in fs if f.severity == "error"]          # shorter forecasts are accepted (with a warning)
 
 
 def test_validate_store_and_registry(tmp_path):
@@ -148,9 +149,11 @@ def test_convert_round_trip(tmp_path):
     ds = _wb2_like()
     cfg = load_config(None, overrides={"paths": {"era5": str(tmp_path / "e")}}, search=False)
     src = [Source(ds, "wb2")]
-    with pytest.raises(ConvertError, match="15-day"):                  # 12-h forecasts are refused ...
-        plan(cfg, "mine", src)
-    r = convert(cfg, "mine", src, out=tmp_path / "out", allow_short=True)   # ... unless asked (checking only)
+    p = plan(cfg, "mine", src)                                         # a 12-h forecast is accepted, with a note
+    assert p.leads == [0.0, 6.0, 12.0] and any("end at 12 h" in w for w in p.warnings)
+    with pytest.raises(ConvertError, match="without gaps"):            # gaps are refused
+        plan(cfg, "mine", [Source(ds.isel(prediction_timedelta=[0, 2]), "gappy")])
+    r = convert(cfg, "mine", src, out=tmp_path / "out")
     assert r["grid"]["latitudes_flipped"] and r["grid"]["longitudes_rolled"]
     assert r["units"]["z500"]["note"].startswith("geopotential") and r["units"]["msl"]["note"].startswith("hPa")
     assert r["units"]["t2m"]["note"].startswith("deg C") and not r["snapshots"]          # no snapshot lead in 0..12 h

@@ -51,8 +51,15 @@ def hmas_score(components: dict, weights: dict = W7) -> float:
     return sum(weights[c] * components[c] for c in weights)
 
 
+def _cap(x, lo=0.0, hi=1.0):
+    """x clipped to [lo, hi]; NaN stays NaN (Python's min/max would turn it into a bound)."""
+    return float("nan") if not np.isfinite(x) else min(hi, max(lo, x))
+
+
 def pcs_scores(ratios) -> tuple[float, float]:
     """(PCS, PCS_close) from residual ratios to ERA5 (divergence, geostrophy, thermal wind)."""
+    if not np.isfinite(ratios).all():
+        return float("nan"), float("nan")
     pcs = float(np.mean([1 - min(1.0, x / 2) for x in ratios]))
     pcs_close = float(np.mean([1 - min(1.0, abs(np.log(x))) for x in ratios]))
     return pcs, pcs_close
@@ -77,8 +84,8 @@ def components(model_tables: dict, event_tables: dict, day: int, ees_day: int = 
         pcs, pcs_close = pcs_scores(ratios)
         rows[key] = {"model": m, "object": obj, "family": t["family"],
                      "SFI": t["SFI_u500"][j], "SII": t["SII_u500"][j], "l_eff": t["l_eff_u500"][j],
-                     "tau_d": min(1.0, t["tau_d_hours"] / 48.0), "tau_d_hours": t["tau_d_hours"],
-                     "EES": min(1.0, max(0.0, fi_tail)), "PCS": pcs, "PCS_close": pcs_close, "ASI": t["ASI"]}
+                     "tau_d": _cap(t["tau_d_hours"] / 48.0, -np.inf), "tau_d_hours": t["tau_d_hours"],
+                     "EES": _cap(fi_tail), "PCS": pcs, "PCS_close": pcs_close, "ASI": t["ASI"]}
     return rows
 
 
@@ -95,23 +102,26 @@ def hmas_tables(cfg: Config) -> dict:
             C[k]["HMAS7"] = sum(W7[c] * C[k][c] for c in W7)
         for k in keys:
             C[k]["HMAS7_PCSclose"] = sum(W7[c] * (C[k]["PCS_close"] if c == "PCS" else C[k][c]) for c in W7)
-        rkc = sorted(keys, key=lambda k: -C[k]["HMAS7_PCSclose"])
-        for r, k in enumerate(rkc): C[k]["rank7_PCSclose"] = r + 1
-        rk6 = sorted(keys, key=lambda k: -C[k]["HMAS6"]); rk7 = sorted(keys, key=lambda k: -C[k]["HMAS7"])
-        for r, k in enumerate(rk6): C[k]["rank6"] = r + 1
-        for r, k in enumerate(rk7): C[k]["rank7"] = r + 1
-        # weight sensitivity over the five schemes (HMAS-7)
+        # ranks: forecasts without a score at this day (shorter runs) come last and get no rank
+        nan_last = lambda q: (lambda k: (not np.isfinite(C[k][q]), -C[k][q] if np.isfinite(C[k][q]) else 0.0))
+        rkc = sorted(keys, key=nan_last("HMAS7_PCSclose"))
+        for r, k in enumerate(rkc): C[k]["rank7_PCSclose"] = r + 1 if np.isfinite(C[k]["HMAS7_PCSclose"]) else None
+        rk6 = sorted(keys, key=nan_last("HMAS6")); rk7 = sorted(keys, key=nan_last("HMAS7"))
+        for r, k in enumerate(rk6): C[k]["rank6"] = r + 1 if np.isfinite(C[k]["HMAS6"]) else None
+        for r, k in enumerate(rk7): C[k]["rank7"] = r + 1 if np.isfinite(C[k]["HMAS7"]) else None
+        # weight sensitivity over the five schemes (HMAS-7), over the forecasts with a score
+        scored = [k for k in keys if np.isfinite(C[k]["HMAS7"])]
         ranks = []
         for name, w in SCHEMES7.items():
-            sc = np.array([sum(w[c] * C[k][c] for c in w) for k in keys])
-            order = np.argsort(-sc); r = np.empty(len(keys)); r[order] = np.arange(1, len(keys) + 1); ranks.append(r)
-        W = kendall_w(np.array(ranks))
+            sc = np.array([sum(w[c] * C[k][c] for c in w) for k in scored])
+            order = np.argsort(-sc); r = np.empty(len(scored)); r[order] = np.arange(1, len(scored) + 1); ranks.append(r)
+        W = kendall_w(np.array(ranks)) if len(scored) > 1 else float("nan")
         for k in keys:
             vals = [sum(w[c] * C[k][c] for c in w) for w in SCHEMES7.values()]
-            C[k]["HMAS7_scheme_min"], C[k]["HMAS7_scheme_max"] = float(min(vals)), float(max(vals))
+            C[k]["HMAS7_scheme_min"], C[k]["HMAS7_scheme_max"] = (float(min(vals)), float(max(vals))) if np.isfinite(vals).all() else (float("nan"), float("nan"))
         for q, (name, w) in enumerate(SCHEMES7.items()):
-            for i, k in enumerate(keys):
-                C[k][f"rank_{name}"] = int(ranks[q][i])
+            for k in keys:
+                C[k][f"rank_{name}"] = int(ranks[q][scored.index(k)]) if k in scored else None
         out_all[day] = {"kendall_W_HMAS7": W, "rows": [C[k] for k in rk7]}
         buf = io.StringIO(newline="")
         wr = csv.DictWriter(buf, fieldnames=CSV_COLUMNS, extrasaction="ignore"); wr.writeheader()

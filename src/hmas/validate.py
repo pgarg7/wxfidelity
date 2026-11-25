@@ -42,6 +42,22 @@ class Finding:
     fix: str = ""
 
 
+def reach_note(last: float, full: float = 360) -> str:
+    """What a forecast that ends at `last` hours cannot have (the medium-range scores of HMAS)."""
+    if last >= full:
+        return ""
+    parts = []
+    if last < 120:
+        parts.append("no HMAS at any day (it needs the 24-120 h error-doubling fit, the day-5 extremes and the 120 h "
+                     "thermal-wind balance)")
+    gone = [d for d in (1, 3, 5, 7, 10, 15) if 24 * d > last]
+    if gone:
+        parts.append(f"no scores at day{'s' if len(gone) > 1 else ''} {', '.join(map(str, gone))}")
+    parts.append(f"the stability score (ASI) of the whole cohort is computed over its leads up to {last:g} h, the window "
+                 "every forecast reaches")
+    return f"the forecasts end at {last:g} h, not {full:g} h: " + "; ".join(parts)
+
+
 def _unit_hint(v: str, med: float) -> str:
     base = v.rstrip("0123456789") if v not in ("t2m", "u10m", "v10m", "tp06") else v
     if v in ("z500", "z850") and 3000 < med < 70000:
@@ -100,15 +116,16 @@ def check_file(source, name: str, expect_leads, values: bool = True) -> tuple[li
                                "fine for this setup (e.g. the demo); real ERA5 files from hmas prepare era5 are 6-hourly"))
         if leads != list(expect_leads):
             step = sorted({b - a for a, b in zip(leads, leads[1:])})
-            if leads and leads[-1] < list(expect_leads)[-1]:
-                msg, fix = (f"leads end at {leads[-1]} h; HMAS needs 15-day forecasts (0..360 h)",
-                            "run the model to 360 h; shorter forecasts are not supported (ASI and the day-15 scores need them)")
+            if leads and leads == list(expect_leads)[:len(leads)]:
+                out.append(Finding("warning", name, reach_note(leads[-1], list(expect_leads)[-1]),
+                                   "fine: shorter forecasts are scored at the leads they reach; run to 360 h for every score"))
             elif step != [6]:
                 msg, fix = f"lead step {step} h; HMAS needs every 6 h", "write leads 0, 6, ..., 360 (hmas convert selects them)"
             else:
                 msg, fix = f"leads {leads[:3]}..{leads[-1]} differ from the ERA5 files' {list(expect_leads)[:3]}..{list(expect_leads)[-1]}", \
                     "write exactly the leads 0, 6, ..., 360"
-            out.append(Finding("error", name, msg, fix))
+            if not (leads and leads == list(expect_leads)[:len(leads)]):
+                out.append(Finding("error", name, msg, fix))
         lat = np.array(d["latitude"][:], float) if "latitude" in d.variables else None
         lon = np.array(d["longitude"][:], float) if "longitude" in d.variables else None
         if lat is None or lon is None:
@@ -139,8 +156,10 @@ def check_file(source, name: str, expect_leads, values: bool = True) -> tuple[li
                                "add u850, v850, z850, t500, t600, t700, q500, q600, q850 at 72, 120, 360 h (hmas convert builds the group from pressure levels)"))
         else:
             sl = [int(h) for h in np.array(g["lead_hours"][:])] if "lead_hours" in g.variables else []
-            if sl != list(SNAPSHOT_LEADS):
-                out.append(Finding("error", name, f"snapshot leads {sl}, expected {list(SNAPSHOT_LEADS)}", "write the snapshots at 72, 120 and 360 h"))
+            want = [h for h in SNAPSHOT_LEADS if h <= leads[-1]]        # a shorter forecast has the snapshots it reaches
+            if sl != want:
+                out.append(Finding("error", name, f"snapshot leads {sl}, expected {want}",
+                                   f"write the snapshots at {', '.join(map(str, want))} h"))
             gm = [v for v in SNAPSHOT_VARS if v not in g.variables]
             if gm:
                 out.append(Finding("warning", name, f"snapshot group lacks {', '.join(gm)}: thermal wind (PCS) incomplete", "add the missing levels"))

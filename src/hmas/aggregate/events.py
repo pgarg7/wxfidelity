@@ -69,7 +69,8 @@ def event_tables(cfg: Config) -> dict:
                         fi.append(tot[5] / tot[3]); beta.append(tot[5] / tot[4]); n.append(tot[6])
                         fi_b.append(ci90(np.array([S[b].sum(0)[5] / S[b].sum(0)[3] for b in boot])))
                         B = [sum(x for x in (summed(f"t2m_bins/{sign}/{r}/d{d}")[k] for r in regs) if x is not None) for k in range(len(dates))]
-                        B = np.sum([b for b in B if isinstance(b, np.ndarray)], axis=0)
+                        B = [b for b in B if isinstance(b, np.ndarray)]
+                        B = np.sum(B, axis=0) if B else np.zeros((2, len(BIN_CENTRES)))   # no records at this day
                         with np.errstate(invalid="ignore", divide="ignore"):
                             mean_err = B[0] / B[1]
                         sel = (BIN_CENTRES >= 0.75) & (BIN_CENTRES <= 3.75) & (B[1] > 0)

@@ -26,7 +26,7 @@ One netCDF file per forecast member, at `{url}/{template}` with `template = "{mo
 
 | Name | Shape | Content |
 |---|---|---|
-| `lead_hours` | (lead,) | 0, 6, ..., 360 |
+| `lead_hours` | (lead,) | 0, 6, ..., 360 (a shorter forecast: 0, 6, ..., its last lead) |
 | `latitude`, `longitude` | (721,), (1440,) | degrees |
 | `z500` | (lead, lat, lon) | geopotential height at 500 hPa, m |
 | `t2m`, `t850` | (lead, lat, lon) | K |
@@ -76,13 +76,15 @@ table (`--map-file`). Levels are in hPa; levels stored in Pa are recognised.
 | `tp06`, `total_precipitation_6hr` | 6-hour totals |
 | `tp` | needs `--tp accumulated` (since the start, e.g. IFS) or `--tp interval` |
 
+**Shorter forecasts** (e.g. 7 or 10 days) are converted with a note of what they cannot have. Their leads must be the
+first leads of the ERA5 files without gaps (0, 6, 12, ... h).
+
 **Refused, with the reason:**
 - a grid other than 0.25° (regrid first, e.g. xesmf or CDO `remapbil`);
-- forecasts shorter than 360 h or not 6-hourly (more exactly: leads other than those of the ERA5 files, which are
-  0..360 h every 6 h from `hmas prepare era5`; the demo's are daily);
+- leads with gaps or another step;
 - a missing required variable.
 
-`--allow-short` writes short forecasts anyway, for checking a conversion only; the stages refuse them.
+`--allow-short` writes leads with gaps anyway, for checking a conversion only; the stages refuse them.
 
 **Other options:** `--dry-run` shows the mapping, units, grid changes and the files without writing; `--json` prints
 the same as one document.

@@ -26,6 +26,13 @@ from .consensus import _load as _load_consensus, _present
 def horizon(curve, days, thr=0.6):
     """Lead (days) at which a curve first falls to thr, by linear interpolation; inf if it never does."""
     c = np.asarray(curve, float)
+    fin = np.isfinite(c)
+    if not fin.all():                            # a shorter forecast: judged on the leads it has
+        c, days = c[fin], list(np.asarray(days)[fin])
+        if not len(c):
+            return float("nan")
+        if (c >= thr).all():
+            return float("nan")                  # still above the threshold where it ends: horizon unknown
     if c[0] < thr:
         return float(days[0])
     below = np.where(c < thr)[0]

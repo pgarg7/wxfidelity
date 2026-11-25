@@ -41,10 +41,20 @@ def objects_for(store, init, forecasts, stochastic):
 
 
 def read(source):
+    """Days 1..15 of one forecast; days a shorter forecast does not reach are NaN and marked in ``_valid``."""
     with _dataset(source) as d:
-        L = list(np.array(d["lead_hours"][:], dtype=int)); idx = [L.index(24 * k) for k in DAYS]
+        L = list(np.array(d["lead_hours"][:], dtype=int))
+        valid = np.array([24 * k in L for k in DAYS])
+        idx = [L.index(24 * k) for k in DAYS if 24 * k in L]
         lat = np.array(d["latitude"][:], float)
-        return {v: to_721(np.array(d[v][idx], dtype=np.float32), lat) for v in VARS}
+        out = {}
+        for v in VARS:
+            a = to_721(np.array(d[v][idx], dtype=np.float32), lat)
+            if not valid.all():
+                full = np.full((len(DAYS),) + a.shape[1:], np.nan, np.float32); full[valid] = a; a = full
+            out[v] = a
+        out["_valid"] = valid
+        return out
 
 
 def era(cfg: Config, init):
@@ -82,6 +92,20 @@ def analyse(init, objs, fields, sp, dev, a):
                 X.append((torch.einsum("ilm,jlm->ijl", re, re) + torch.einsum("ilm,jlm->ijl", im, im)).double().cpu().numpy() / (4 * np.pi))
             out[f"xspec/{v}"] = np.stack(X).astype(np.float32)   # (6, M, M, LMAX)
         del E
+    # a shorter forecast has no error at the days it does not reach: NaN in every matrix entry involving it
+    V = np.stack([f.get("_valid", np.ones(len(DAYS), bool)) for f in fields])    # (M, T)
+    if not V.all():
+        for k in [k for k in out if k.startswith(("gram/", "mean/", "xspec/"))]:
+            a = out[k].astype(np.float64) if out[k].dtype != np.float64 else out[k]
+            for i, t in zip(*np.nonzero(~V)):
+                if k.startswith("xspec/"):
+                    if DAYS[t] in SPEC_DAYS:
+                        j = SPEC_DAYS.index(DAYS[t]); a[j, i, :] = np.nan; a[j, :, i] = np.nan
+                elif k.startswith("gram/"):
+                    a[t, i, :] = np.nan; a[t, :, i] = np.nan
+                else:
+                    a[t, i] = np.nan
+            out[k] = a.astype(out[k].dtype)
     return out
 
 

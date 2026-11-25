@@ -27,6 +27,7 @@ from ..io.results import save_npz
 from ..io.storage import open_store
 from ..sphere.grid import to_721
 from ..sphere.sht import Spectral
+from ._leads import pad
 from ._runner import Runner
 from .events import _dataset
 from .stream import REG_ROWS
@@ -39,8 +40,13 @@ REG = {"global": REG_ROWS["global"], "nhx": REG_ROWS["nhx"]}
 
 
 def read_member(source):
+    """The daily fields of one member; a shorter forecast gives its first daily leads only."""
     with _dataset(source) as d:
-        leads = list(np.array(d["lead_hours"][:], dtype=int)); idx = [leads.index(h) for h in DAILY]
+        leads = list(np.array(d["lead_hours"][:], dtype=int))
+        days = [h for h in DAILY if h in leads]
+        if days != DAILY[:len(days)]:
+            raise ValueError(f"daily leads {days[:3]}..{days[-1]} are not the first of 0..360 h")
+        idx = [leads.index(h) for h in days]
         lat = np.array(d["latitude"][:], float)
         return {v: to_721(np.array(d[v][idx], dtype=np.float32), lat) for v in VARS}
 
@@ -74,7 +80,8 @@ def crps_fair_t(members: torch.Tensor, obs: torch.Tensor) -> torch.Tensor:
 def analyse_group(model, init, members, sp, dev, era, clim):
     pole = np.isfinite(members[0]["z500"][0]).all(-1).astype(float)
     T = lambda x: torch.as_tensor(np.nan_to_num(x), dtype=torch.float64, device=dev)
-    out = {"model": model, "init": init, "n_members": len(members), "lead_hours": np.array(DAILY)}
+    nl = members[0]["z500"].shape[0]                    # daily leads all members reach (all 16 for 15-day forecasts)
+    out = {"model": model, "init": init, "n_members": len(members), "lead_hours": np.array(DAILY[:nl])}
     for v in VARS:
         a = T(era[v]); c = T(clim[v])
         stack = torch.stack([T(m[v]) for m in members])                         # (M, nlead, 721, 1440)
@@ -94,7 +101,7 @@ def analyse_group(model, init, members, sp, dev, era, clim):
         if v in ("t850", "t2m"):
             sub = stack[:, :, ::4, ::4]; obs = a[:, ::4, ::4]
             rank = (sub < obs[None]).sum(0)                                     # 0..M
-            out[f"rank_hist/{v}"] = np.stack([torch.bincount(rank[j].flatten(), minlength=len(members) + 1).cpu().numpy() for j in range(len(DAILY))])
+            out[f"rank_hist/{v}"] = np.stack([torch.bincount(rank[j].flatten(), minlength=len(members) + 1).cpu().numpy() for j in range(nl)])
         del stack
     for v in SPECV:
         ca = sp.coeffs(era[v] - clim[v])
@@ -137,7 +144,13 @@ def run(cfg: Config, inits, models=None, device: str | None = None, store=None, 
                     for src in pool.map(lambda m: store.read(model, init, m), mems):
                         members.append(read_member(src)); del src
                 t1 = time.time()
-                res = analyse_group(model, init, members, sp, dev, era, clim)
+                n = min(m["z500"].shape[0] for m in members); N = len(DAILY)
+                if n < N:                                      # shorter forecasts: their common daily leads
+                    members = [{v: a[:n] for v, a in m.items()} for m in members]
+                res = analyse_group(model, init, members, sp, dev, era if n == N else {v: a[:n] for v, a in era.items()},
+                                    clim if n == N else {v: a[:n] for v, a in clim.items()})
+                if n < N:
+                    pad(res, n, N); res["lead_hours"] = np.array(DAILY)
                 meta = {k: v for k, v in res.items() if not isinstance(v, np.ndarray)}
                 arr = {k: v for k, v in res.items() if isinstance(v, np.ndarray)}
                 runner.mirror(save_npz(path, arr, meta))

@@ -59,7 +59,8 @@ def collect(cfg: Config, model: str, day: int = 5) -> dict:
     fc = [k.split("/")[0] for k in T if k.endswith("/m000")]
     col = lambda f: {m: f(T[f"{m}/m000"]) for m in fc}
     t = T[key]
-    out = {"model": model, "label": cfg.registry.labels.get(model, model),
+    fin = [d for d, x in zip(days, t.get("rmse_z500_global", [])) if x is not None and np.isfinite(x)]
+    out = {"model": model, "label": cfg.registry.labels.get(model, model), "last_day": max(fin) if fin else None,
            "objective": cfg.registry[model].objective if model in cfg.registry else t.get("family"),
            "day": day, "n_dates": t["n_dates"], "cohort": fc}
     # ---- HMAS
@@ -69,7 +70,8 @@ def collect(cfg: Config, model: str, day: int = 5) -> dict:
         rows = {r["model"]: r for r in H[d]["rows"]}
         if model in rows:
             r = rows[model]
-            out["hmas"][d] = {"HMAS": r["HMAS7"], "rank": r["rank7"], "of": len(rows), "HMAS_c": r["HMAS7_PCSclose"],
+            out["hmas"][d] = {"HMAS": r["HMAS7"], "rank": r["rank7"], "of": sum(x["rank7"] is not None for x in rows.values()),
+                              "HMAS_c": r["HMAS7_PCSclose"],
                               "rank_c": r["rank7_PCSclose"], "scheme_min": r["HMAS7_scheme_min"], "scheme_max": r["HMAS7_scheme_max"],
                               "kendall_W": H[d]["kendall_W_HMAS7"]}
     rows = {r["model"]: r for r in H[str(day)]["rows"]} if str(day) in H else {}
@@ -103,7 +105,8 @@ def collect(cfg: Config, model: str, day: int = 5) -> dict:
     out["balance"] = {"geostrophy_rel_era5": _place(col(lambda x: x["bal_geostrophy_rel_era5"][j]), model, higher_better=False),
                       "divergence_rel_era5": _place(col(lambda x: x["bal_divergence_rel_era5"][j]), model, higher_better=False),
                       "thermal_wind_120h_rel_era5": _place(col(lambda x: x["bal_snap_120_rel_era5"][2]), model, higher_better=False)}
-    out["energy"] = {"ASI": _place(col(lambda x: x["ASI"]), model), "KE_ratio_era5": t["KE_ratio_era5"][j],
+    out["energy"] = {"ASI": _place(col(lambda x: x["ASI"]), model), "asi_window_h": MT["meta"].get("asi_window_h", [6.0, 360.0]),
+                     "KE_ratio_era5": t["KE_ratio_era5"][j],
                      "KE_ratio_era5_by_day": dict(zip(map(str, days), t["KE_ratio_era5"])), "tau_d_hours": t["tau_d_hours"]}
     # ---- extremes
     E = _maybe(A / "event_tables.json"); BT = _maybe(B / "beta_tables.json")
@@ -241,10 +244,15 @@ def markdown(r: dict) -> str:
     L.append(f"{r['n_dates']} start dates; values at day {d} unless stated; each compared with the cohort of "
              f"{len(r['cohort'])} forecasts ({', '.join(r['cohort'])}); the cohort median includes this forecast; "
              "\"Best\" lists every forecast sharing the best value.\n")
+    if r.get("last_day") is not None and r["last_day"] < 15:
+        L.append(f"This forecast reaches day {r['last_day']}: scores at later days are not available (–).\n")
     if r["hmas"]:
         L.append("## Holistic Model Assessment Score\n\n| Day | HMAS | Rank | HMAS_c | Rank_c | Range over 5 weightings | Kendall's W |\n|---|---|---|---|---|---|---|")
         for k, h in r["hmas"].items():
-            L.append(f"| {k} | {_fmt(h['HMAS'])} | {h['rank']} of {h['of']} | {_fmt(h['HMAS_c'])} | {h['rank_c']} | {_fmt(h['scheme_min'])}–{_fmt(h['scheme_max'])} | {_fmt(h['kendall_W'])} |")
+            rk = f"{h['rank']} of {h['of']}" if h["rank"] is not None else "– (not reached)"
+            rng = "–" if not np.isfinite(h["scheme_min"]) else f"{_fmt(h['scheme_min'])}–{_fmt(h['scheme_max'])}"
+            L.append(f"| {k} | {_fmt(h['HMAS'])} | {rk} | {_fmt(h['HMAS_c'])} | {h['rank_c'] if h['rank_c'] is not None else '–'} | "
+                     f"{rng} | {_fmt(h['kendall_W'])} |")
         L.append("")
     if r["components"]:
         L.append(f"## The seven components (day {d})\n\n| Component | Value | Cohort median | Best | Rank |\n|---|---|---|---|---|")
@@ -263,7 +271,11 @@ def markdown(r: dict) -> str:
                 vs = "" if g is None or r["model"] == "gfs" else f", {abs(g):.1f} % {'lower' if g < 0 else 'higher'} than GFS"
                 L.append(_line(f"RMSE {v.upper()} global ({u}{vs})", s[f"rmse_{v}"], 2))
         if "acc06_horizon_z500_days" in s:
-            L.append(_line("Lead at which NH Z500 ACC falls to 0.6 (days)", s["acc06_horizon_z500_days"], 2))
+            hz = s["acc06_horizon_z500_days"]
+            if hz.get("value") is None and r.get("last_day") is not None and r["last_day"] < 15:
+                L.append(f"| Lead at which NH Z500 ACC falls to 0.6 (days) | beyond day {r['last_day']} (its last day) | | | |")
+            else:
+                L.append(_line("Lead at which NH Z500 ACC falls to 0.6 (days)", hz, 2))
         L.append("")
     sp = r["spectral"]
     L.append(f"## Activity and information (U500 anomalies, degrees 1–200, day {d})\n\n| Quantity | Value | Cohort median | Best | Rank |\n|---|---|---|---|---|")
@@ -278,6 +290,10 @@ def markdown(r: dict) -> str:
     L += [_line("Geostrophic residual / ERA5", b["geostrophy_rel_era5"]), _line("Divergence ratio / ERA5", b["divergence_rel_era5"]),
           _line("Thermal-wind residual / ERA5 (120 h)", b["thermal_wind_120h_rel_era5"])]
     L.append("\nPCS scores lower residuals higher (ERA5 scores 0.5); the companion HMAS_c scores closeness to ERA5 instead.")
+    w = e.get("asi_window_h", [6.0, 360.0])
+    if w[1] < 360:
+        L.append(f"\nASI is computed over {w[0]:g}-{w[1]:g} h for every forecast, the window they all reach (a shorter "
+                 "forecast is in the cohort), so it differs from a 6-360 h ASI.")
     L.append(f"\nASI {_fmt(e['ASI']['value'])} (rank {e['ASI'].get('rank')} of {e['ASI'].get('of')}); kinetic energy / ERA5 at day {d}: "
              f"{_fmt(e['KE_ratio_era5'])}; error-doubling time {_fmt(e['tau_d_hours'], 1)} h.\n")
     if r["extremes"]:

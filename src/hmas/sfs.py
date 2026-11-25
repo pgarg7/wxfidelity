@@ -113,8 +113,11 @@ def sfs_pareto(cfg: Config, day: int = 5, var: str = "u500", pcs: str = "monoton
                       "FI_band": round(float(np.sum(w * FIm[sl])), 4)}
         rows.append({"model": m, "family": fam, **rows_extra, **dict(zip(comp, np.round(x, 4))),
                      "SFI_at_optimum": round(ceil["SFI_point"] if fam == "point" else 1.0, 4), "SII_at_optimum": round(ceil["SII"], 4)})
-    X = np.array(X)
+    X = np.array(X, dtype=float)
     iS, iP = comp.index("SFI"), comp.index("PCS")
+    every = names
+    ok = np.isfinite(X).all(1)                  # forecasts without all seven components at this day are left out
+    X, names = X[ok], [m for m, o in zip(every, ok) if o]
     front = pareto_front(X, names)
     front_sfi_pcs = pareto_front(X[:, [iS, iP]], names)
     res["components"] = comp; res["pcs"] = pcs; res["models"] = rows
@@ -139,8 +142,8 @@ def sfs_pareto(cfg: Config, day: int = 5, var: str = "u500", pcs: str = "monoton
             hits[m] += 1
         for m in pareto_front(Xp[:, [iS, iP]], names):
             hits2[m] += 1
-    res["pareto_probability"] = {m: hits[m] / nrep for m in names}
-    res["pareto_probability_SFI_PCS"] = {m: hits2[m] / nrep for m in names}
+    res["pareto_probability"] = {m: hits[m] / nrep if m in hits else None for m in every}
+    res["pareto_probability_SFI_PCS"] = {m: hits2[m] / nrep if m in hits2 else None for m in every}
     write_text(out_path, json.dumps(res, indent=1, default=float))
     return res
 

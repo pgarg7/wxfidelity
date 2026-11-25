@@ -34,6 +34,9 @@ def _present(models, recs):
 
 
 def ecr_from_gram(G, idx):
+    idx = [i for i in idx if np.isfinite(G[i, i])]          # forecasts without this day (shorter runs) are left out
+    if len(idx) < 2:
+        return float("nan")
     g = G[np.ix_(idx, idx)]; M = len(idx)
     S = g.sum() / M ** 2                         # <|e_bar|^2>
     V = np.trace(g) / M - S                      # mean_i <|e_i - e_bar|^2>
@@ -41,7 +44,8 @@ def ecr_from_gram(G, idx):
 
 
 def mean_r(G, pairs):
-    return float(np.mean([G[i, j] / np.sqrt(G[i, i] * G[j, j]) for i, j in pairs]))
+    vals = [G[i, j] / np.sqrt(G[i, i] * G[j, j]) for i, j in pairs if np.isfinite(G[i, j]) and np.isfinite(G[i, i] * G[j, j])]
+    return float(np.mean(vals)) if vals else float("nan")
 
 
 def consensus_tables(cfg: Config) -> dict:

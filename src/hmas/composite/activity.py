@@ -51,7 +51,7 @@ def activity_rank(cfg: Config) -> dict:
     for day in reg.hmas_days:
         rows = {r["model"]: r for r in H[str(day)]["rows"]}
         j = days.index(day)
-        models = list(rows)
+        models = [m for m in rows if np.isfinite(rows[m]["HMAS7"]) and np.isfinite(tables[f"{m}/m000"][RMSE_KEY][j])]
         rmse = np.array([tables[f"{m}/m000"][RMSE_KEY][j] for m in models])
         hm = np.array([rows[m]["HMAS7"] for m in models])
         r_rmse, r_hmas = rank(rmse), rank(-hm)

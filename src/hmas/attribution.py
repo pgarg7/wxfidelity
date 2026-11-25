@@ -69,11 +69,13 @@ def attribution(cfg: Config) -> dict:
     diag["betafc_wind_d3"] = {m: Bt[m]["wind99_beta_fc"][2] for m in AI}
     out = {"n_models": len(AI), "objective_groups": OBJ, "families": FAM, "tests": {}, "pairs": {}, "within_family_range": {}}
     for k, v in diag.items():
-        vals = [v[m] for m in AI]
-        so, po = perm(vals, [OBJ[m] for m in AI], rng, nperm); sf, pf = perm(vals, [FAM[m] for m in AI], rng, nperm)
+        use = [m for m in AI if np.isfinite(v[m])]               # forecasts that have this diagnostic (shorter runs may not)
+        vals = [v[m] for m in use]
+        so, po = perm(vals, [OBJ[m] for m in use], rng, nperm); sf, pf = perm(vals, [FAM[m] for m in use], rng, nperm)
         out["tests"][k] = {"objective_share": so, "objective_p": po, "family_share": sf, "family_p": pf}
         out["pairs"][k] = {f"{a}->{b}": float(v[b] - v[a]) for a, b in PAIRS}
-        out["within_family_range"][k] = {F: [float(min(v[m] for m in AI if FAM[m] == F)), float(max(v[m] for m in AI if FAM[m] == F))] for F in sorted(set(FAM.values()))}
+        out["within_family_range"][k] = {F: [float(min(v[m] for m in use if FAM[m] == F)), float(max(v[m] for m in use if FAM[m] == F))]
+                                         for F in sorted({FAM[m] for m in use})}
         out["within_family_range"][k]["all"] = [float(min(vals)), float(max(vals))]
     write_text(OUT / "attribution.json", json.dumps(out, indent=1))
     print(f"attribution.json: {len(diag)} diagnostics x {nperm} permutations")
