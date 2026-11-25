@@ -33,7 +33,8 @@ def _rank(values: dict, key: str, higher_better=True):
     vals = {m: v for m, v in values.items() if v is not None and not np.isnan(v)}
     if key not in vals:
         return None, len(vals)
-    better = sum((v > vals[key]) if higher_better else (v < vals[key]) for v in vals.values())
+    x = vals[key]; tol = 1e-9 * max(1.0, abs(x)) if np.isfinite(x) else 0.0    # equal up to rounding = a tie
+    better = sum((v > x + tol) if higher_better else (v < x - tol) for v in vals.values())
     return better + 1, len(vals)
 
 
@@ -70,9 +71,11 @@ def collect(cfg: Config, model: str, day: int = 5) -> dict:
         rows = {r["model"]: r for r in H[d]["rows"]}
         if model in rows:
             r = rows[model]
-            out["hmas"][d] = {"HMAS": r["HMAS7"], "rank": r["rank7"], "of": sum(x["rank7"] is not None for x in rows.values()),
+            scored = {m: x["HMAS7"] for m, x in rows.items() if x["rank7"] is not None}
+            scored_c = {m: x["HMAS7_PCSclose"] for m, x in rows.items() if x["rank7_PCSclose"] is not None}
+            out["hmas"][d] = {"HMAS": r["HMAS7"], "rank": _rank(scored, model)[0] if model in scored else None, "of": len(scored),
                               "HMAS_c": r["HMAS7_PCSclose"],
-                              "rank_c": r["rank7_PCSclose"], "scheme_min": r["HMAS7_scheme_min"], "scheme_max": r["HMAS7_scheme_max"],
+                              "rank_c": _rank(scored_c, model)[0] if model in scored_c else None, "scheme_min": r["HMAS7_scheme_min"], "scheme_max": r["HMAS7_scheme_max"],
                               "kendall_W": H[d]["kendall_W_HMAS7"]}
     rows = {r["model"]: r for r in H[str(day)]["rows"]} if str(day) in H else {}
     out["components"] = {c: _place({m: rows[m][c] for m in rows}, model) for c in COMPONENTS} if model in rows else {}
@@ -358,7 +361,8 @@ def figures(cfg: Config, model: str, out: Path, day: int = 5):
             ax.scatter([rows[model][c]], [i], s=46, zorder=3, **sty(model))
         ax.set_yticks(range(7)); ax.set_yticklabels([LABEL[c] for c in COMPONENTS], fontsize=7); ax.invert_yaxis()
         ax.set_xlim(-0.03, 1.05); ax.set_xlabel(f"Component value at day {day} (grey: the other forecasts)")
-        ax.set_title(f"{reg.labels.get(model, model)}: HMAS {rows[model]['HMAS7']:.3f}, rank {rows[model]['rank7']} of {len(rows)}", fontsize=9)
+        rk, of = _rank({m: rows[m]["HMAS7"] for m in rows if rows[m]["rank7"] is not None}, model)
+        ax.set_title(f"{reg.labels.get(model, model)}: HMAS {rows[model]['HMAS7']:.3f}, rank {rk} of {of}", fontsize=9)
         fig.savefig(out / "components.png", dpi=200); plt.close(fig)
     # 2. activity and information spectra
     l = np.arange(1, 301)

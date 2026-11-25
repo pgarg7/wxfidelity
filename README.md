@@ -83,7 +83,7 @@ cohort).
 
 ### Worked examples
 
-Four tutorials, each with a script in [examples/](examples/) that runs on the built-in demo data (a synthetic cohort
+Five tutorials, each with a script in [examples/](examples/) that runs on the built-in demo data (a synthetic cohort
 with known answers, `hmas demo make DIR`; about 2 GB and 10 minutes with a GPU):
 
 | Tutorial | Script | Shows |
@@ -92,10 +92,12 @@ with known answers, `hmas demo make DIR`; about 2 GB and 10 minutes with a GPU):
 | [2. Evaluate a new model](docs/tutorials/02_evaluate_a_new_model.md) | `02_evaluate_new_model.py` | `[[registry.add]]` and `hmas evaluate MODEL`: a new forecast ranked against a cohort (the demo's or the paper's 14) |
 | [3. A one-model report card](docs/tutorials/03_report_card.md) | `03_report_card.py` | `hmas report MODEL`: every score of one forecast against the cohort, with figures |
 | [4. SFS from your own ensemble](docs/tutorials/04_sfs_your_ensemble.md) | `04_sfs_your_ensemble.py` | `hmas sfs --ensemble MODEL`: feasibility ceilings from one ensemble's member agreement |
+| [5. Forecasts shorter than 15 days](docs/tutorials/05_shorter_forecasts.md) | `05_shorter_forecasts.py` | a 10-day model scored against 15-day ones: scores at the days it reaches, ASI over the common window |
 
 ```bash
 python examples/01_demo_end_to_end.py ./hmas_demo && python examples/02_evaluate_new_model.py ./hmas_demo
 python examples/03_report_card.py ./hmas_demo && python examples/04_sfs_your_ensemble.py ./hmas_demo
+python examples/05_shorter_forecasts.py ./hmas_demo
 ```
 
 ### Reproducing the paper

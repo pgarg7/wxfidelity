@@ -19,7 +19,7 @@
     hmas evaluate MODEL [--no-stages]   one added forecast: its stages, every table with it included, its report card
     hmas report MODEL [--day 5]         one forecast's report card (report.md, report.json, figures) from the tables
     hmas demo make DIR                  a synthetic demo cohort with known answers (then: hmas --config DIR/hmas.toml run)
-    hmas demo export DIR --model M --out OUT.zarr [--layout earth2studio|weatherbench2]   a demo model as zarr (to convert)
+    hmas demo export DIR --model M --out OUT.zarr [--layout earth2studio|weatherbench2] [--max-lead H]   a demo model as zarr
     hmas figures [NAME ...] [--list]    the paper's figures from the tables (the [figures] extra)
     hmas prepare era5 [--inits ...] [--kinds verification tc_surface balance]   per-start-date ERA5 files (public ARCO-ERA5)
     hmas prepare static | climatology [--inits ...]   land-sea mask; WB2 climatology for the start dates' days of year
@@ -285,7 +285,7 @@ def _cmd_demo(cfg, a):
     if a.action == "export":
         if not a.model or not a.out:
             print("hmas demo export DIR --model MODEL --out OUT.zarr [--layout earth2studio|weatherbench2]", file=sys.stderr); sys.exit(2)
-        demo.export_zarr(a.dir, a.model, a.out, a.layout)
+        demo.export_zarr(a.dir, a.model, a.out, a.layout, a.max_lead)
         return
     demo.make(a.dir, device=a.device)
     print(f"next: hmas --config {Path(a.dir).resolve() / 'hmas.toml'} run")
@@ -445,7 +445,9 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("demo", help="write the synthetic demo cohort, or export one demo model as zarr")
     s.add_argument("action", choices=["make", "export"]); s.add_argument("dir")
     s.add_argument("--device"); s.add_argument("--model", help="export: demo model (e.g. mymodel)"); s.add_argument("--out", help="export: zarr path")
-    s.add_argument("--layout", default="earth2studio", choices=["earth2studio", "weatherbench2"]); s.set_defaults(fn=_cmd_demo)
+    s.add_argument("--layout", default="earth2studio", choices=["earth2studio", "weatherbench2"])
+    s.add_argument("--max-lead", type=int, help="export: cut the forecast at this lead (hours), e.g. 240 for 10 days")
+    s.set_defaults(fn=_cmd_demo)
     s = sub.add_parser("prepare", help="inputs built from public sources (the [prepare] extra)")
     s.add_argument("what", choices=["era5", "static", "climatology", "ibtracs", "reference", "cmorph", "screen-temperature", "screen-hazards", "select-dates", "fonts", "natural-earth"])
     s.add_argument("--start", default="2024-01-01"); s.add_argument("--end", default="2026-05-31")

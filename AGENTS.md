@@ -56,7 +56,7 @@ pytest -q                                                     # ~1 minute
   must start at 0 h without gaps (exactly: the first leads of the ERA5 files, which `hmas prepare era5` writes every
   6 h; the demo's are daily). Scores at days they do not reach are "not available". HMAS needs at least 120 h. ASI is
   then computed for the whole cohort over the window every forecast reaches, so tell the user it differs from the
-  paper's 6–360 h ASI.
+  paper's 6–360 h ASI. Worked example: `examples/05_shorter_forecasts.py` (docs/tutorials/05_shorter_forecasts.md).
 - **Start dates:** the cohort's (the paper's 30 are listed in `src/hmas/data/paper.toml`; `hmas doctor` says which have files).
 - **Variables:** z500, t850, u500, v500, q700, t2m, msl, u10m, v10m.
 - **For the balance score:** u, v, z at 850 hPa; t at 500/600/700 hPa; q at 500/600/850 hPa.
@@ -148,7 +148,7 @@ pytest -q                                                     # ~1 minute
 hmas demo make DEMO                                   # ~3 min, 2 GB: synthetic cohort with known answers
 hmas --config DEMO/hmas.toml run                      # ~6 min on a GPU
 hmas --config DEMO/hmas_mymodel.toml evaluate mymodel # the "new model" workflow
-python examples/01_demo_end_to_end.py DEMO            # asserts the known answers (also 02-04)
+python examples/01_demo_end_to_end.py DEMO            # asserts the known answers (also 02-05)
 hmas demo export DEMO --model mymodel --out mymodel.zarr --layout weatherbench2   # practise hmas convert on it
 ```
 
@@ -227,7 +227,7 @@ automatically.
 - **Commands:** `src/hmas/cli.py` (`hmas --help`, `hmas COMMAND --help`).
 - **Formats and outputs:** `docs/DATA.md` (input formats, conversion), `docs/OUTPUTS.md` (every output file),
   `docs/METRICS.md` (score definitions).
-- **Worked examples:** `docs/tutorials/01-04` and `examples/01-04`; they run on the demo and assert the answers.
+- **Worked examples:** `docs/tutorials/01-05` and `examples/01-05`; they run on the demo and assert the answers.
 - **Settings:** defaults in `src/hmas/data/defaults.toml`; the paper's cohort in `src/hmas/data/paper.toml`.
 - **Python API:** `hmas.load_config`, `hmas.evaluate.evaluate`, `hmas.report.collect`, `hmas.validate.validate`,
   `hmas.doctor.doctor`, `hmas.convert.convert`.

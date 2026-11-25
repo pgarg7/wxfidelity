@@ -1,4 +1,4 @@
-"""The four worked examples on the demo cohort (slow: about 2 GB and 15 minutes with a GPU).
+"""The five worked examples on the demo cohort (slow: about 2 GB and 15 minutes with a GPU).
 
 Set HMAS_DEMO_DIR to a folder (made with ``hmas demo make DIR`` if empty) and run ``pytest -m slow tests/test_demo.py``.
 Each example asserts the answers the demo is built to give (Theorem 1 on data, Q of the added model, P_hat ~ P, ...).
@@ -17,7 +17,7 @@ EXAMPLES = Path(__file__).resolve().parents[1] / "examples"
 
 @pytest.mark.skipif(not DEMO, reason="set HMAS_DEMO_DIR to run the examples on the demo cohort")
 @pytest.mark.parametrize("script", ["01_demo_end_to_end.py", "02_evaluate_new_model.py", "03_report_card.py",
-                                    "04_sfs_your_ensemble.py"])
+                                    "04_sfs_your_ensemble.py", "05_shorter_forecasts.py"])
 def test_example(script, monkeypatch):
     pytest.importorskip("torch"); pytest.importorskip("torch_harmonics"); pytest.importorskip("matplotlib")
     monkeypatch.setattr(sys, "argv", [script, DEMO])

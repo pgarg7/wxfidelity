@@ -346,8 +346,9 @@ def run_cohort(cfg, models=None, device: str | None = None) -> int:
     return run(cfg, models, device=device)
 
 
-def export_zarr(root, model: str, out, layout: str = "earth2studio") -> Path:
+def export_zarr(root, model: str, out, layout: str = "earth2studio", max_lead: int | None = None) -> Path:
     """Write one demo forecast as a zarr store in a common model-output layout, to practise ``hmas convert`` on.
+    ``max_lead`` (hours) cuts the forecast short, e.g. 240 for a 10-day model (examples/05_shorter_forecasts.py).
 
     layout "earth2studio": channel variables (z500, t850, ...), dims (ensemble,) time, lead_time, lat, lon;
     "weatherbench2": long names on pressure levels, latitudes south to north, longitudes -180..180, geopotential in
@@ -371,6 +372,9 @@ def export_zarr(root, model: str, out, layout: str = "earth2studio") -> Path:
                 for v in SNAP_VARS:
                     for k, h in enumerate(sl):
                         data[v][a, b, list(leads).index(h)] = d["physical_balance_snapshots"][v][k]
+    if max_lead is not None:                           # a shorter forecast: its first leads only
+        keep = leads <= max_lead
+        leads = leads[keep]; data = {v: a[:, :, keep] for v, a in data.items()}
     t = np.array([np.datetime64(dt.datetime.strptime(i, "%Y%m%dT%H%M%SZ"), "ns") for i in inits])
     lt = (leads.astype("int64") * 3600 * 10**9).astype("timedelta64[ns]")
     if layout == "earth2studio":
@@ -405,5 +409,5 @@ def export_zarr(root, model: str, out, layout: str = "earth2studio") -> Path:
     with warnings.catch_warnings():
         warnings.simplefilter("ignore")
         ds.to_zarr(out, mode="w")
-    print(f"{model} ({len(inits)} start dates, {len(mems)} member(s)) -> {out} ({layout} layout)")
+    print(f"{model} ({len(inits)} start dates, {len(mems)} member(s), leads 0..{int(leads[-1])} h) -> {out} ({layout} layout)")
     return out
