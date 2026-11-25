@@ -39,6 +39,58 @@ One netCDF file per forecast member, at `{url}/{template}` with `template = "{mo
 
 The paper's forecasts were produced with Earth2Studio 0.12.1rc0; producing forecasts is outside this package.
 
+### Converting your forecasts (`hmas convert`, the `[convert]` extra)
+
+`hmas convert SOURCE... --model NAME` writes these files from anything xarray reads. Check the result with
+`hmas validate NAME`.
+
+**Sources:** zarr stores (format 2 or 3, local or remote), netCDF files, and GRIB files read with cfgrib, such as
+GFS or IFS with one file per lead.
+
+**Recognised without options:**
+
+| Layout | Names | Dimensions |
+|---|---|---|
+| Earth2Studio | channel variables `z500`, `t850`, `u10m`, `msl`, `tp06`, ... (or the values of a `variable` / `channel` dimension) | (ensemble,) time, lead_time, lat, lon |
+| WeatherBench 2 / ECMWF | `geopotential`, `temperature`, `u_component_of_wind`, `v_component_of_wind`, `specific_humidity` on `level`; `2m_temperature`, `10m_u_component_of_wind`, `10m_v_component_of_wind`, `mean_sea_level_pressure`, `total_precipitation_6hr` | time, prediction_timedelta, level, latitude, longitude |
+| GRIB (cfgrib) | `gh` or `z`, `t`, `u`, `v`, `q` on isobaricInhPa; `t2m`, `u10`, `v10`, `prmsl` (GFS) or `msl` (IFS); `tp` | time, step, isobaricInhPa, number |
+
+**Anything else:** `--map TARGET=NAME[@LEVEL]`, e.g. `--map z500=hgt@500 t2m=tas`, or a TOML file with a `[map]`
+table (`--map-file`). Levels are in hPa; levels stored in Pa are recognised.
+
+**What it normalises** (recorded in the file's `conversion_json` attribute):
+
+| Change | When |
+|---|---|
+| geopotential (m² s⁻²) → height (÷ 9.80665) | from the units, or from the magnitude when there are none |
+| hPa → Pa, °C → K, g/kg → kg/kg, mm → m | from the units or the magnitude |
+| latitudes south → north are flipped | always |
+| longitudes −180…180 are rolled to 0…359.75 | always (IFS open data) |
+| ensemble members become `m000`, `m001`, ... | `--members N` keeps the first N |
+| balance snapshots taken from the pressure levels at 72/120/360 h | when every snapshot level is present |
+
+**Precipitation:**
+
+| Source name | Taken as |
+|---|---|
+| `tp06`, `total_precipitation_6hr` | 6-hour totals |
+| `tp` | needs `--tp accumulated` (since the start, e.g. IFS) or `--tp interval` |
+
+**Refused, with the reason:**
+- a grid other than 0.25° (regrid first, e.g. xesmf or CDO `remapbil`);
+- forecasts shorter than 360 h or not 6-hourly (more exactly: leads other than those of the ERA5 files, which are
+  0..360 h every 6 h from `hmas prepare era5`; the demo's are daily);
+- a missing required variable.
+
+`--allow-short` writes short forecasts anyway, for checking a conversion only; the stages refuse them.
+
+**Other options:** `--dry-run` shows the mapping, units, grid changes and the files without writing; `--json` prints
+the same as one document.
+
+**Checked with:** Earth2Studio- and WeatherBench-2-style zarr of the demo (identical after conversion), real GFS and
+IFS open-data GRIB (every field identical to the GRIB values, including IFS's longitude roll and its accumulated
+precipitation).
+
 ## ERA5 per start date (`[era5]`)
 
 `hmas prepare era5 --inits ...` builds the three per-start-date files from the public ARCO-ERA5 raw daily files (the

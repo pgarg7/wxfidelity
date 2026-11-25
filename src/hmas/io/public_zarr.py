@@ -1,6 +1,8 @@
 """Read public GCS Zarr v2 stores via HTTPS, without credentials or listings.
 
-Copied verbatim from the revision's data_pipeline/public_zarr.py; unchanged.
+``PublicStore`` is copied from the revision's data_pipeline/public_zarr.py. ``read_array`` and ``read_block`` decode
+stored blocks with numcodecs alone, so the data preparation needs no zarr library (``hmas convert`` uses zarr 3 through
+xarray).
 """
 
 from __future__ import annotations
@@ -10,8 +12,8 @@ import threading
 from collections.abc import Mapping
 from pathlib import Path
 
+import numpy as np
 import requests
-import zarr
 from requests.adapters import HTTPAdapter
 from urllib3.util.retry import Retry
 
@@ -73,5 +75,28 @@ class PublicStore(Mapping):
         return len(self.metadata) + 1
 
 
-def open_public(uri: str, metadata_path: Path | None = None):
-    return zarr.open_consolidated(zarr.storage.KVStore(PublicStore(uri, metadata_path)), mode="r")
+def array_meta(store: PublicStore, name: str) -> dict:
+    return store.metadata[f"{name}/.zarray"]
+
+
+def read_block(store: PublicStore, name: str, index: tuple) -> np.ndarray:
+    """One stored block of a Zarr v2 array (block indices along every dimension), decoded with numcodecs."""
+    import numcodecs
+    m = array_meta(store, name)
+    sep = m.get("dimension_separator", ".")
+    raw = store[f"{name}/" + sep.join(str(int(i)) for i in index)]
+    for f in reversed(m.get("filters") or []):
+        raw = numcodecs.get_codec(f).decode(raw)
+    if m.get("compressor"):
+        raw = numcodecs.get_codec(m["compressor"]).decode(raw)
+    a = np.frombuffer(raw, dtype=np.dtype(m["dtype"]))
+    return a.reshape(m["chunks"], order=m.get("order", "C"))
+
+
+def read_array(store: PublicStore, name: str) -> np.ndarray:
+    """A whole small array that is stored as one block (coordinates such as latitude or level)."""
+    m = array_meta(store, name)
+    if any(c < s for c, s in zip(m["chunks"], m["shape"])):
+        raise ValueError(f"{name} has more than one block")
+    a = read_block(store, name, (0,) * len(m["shape"]))
+    return a[tuple(slice(0, s) for s in m["shape"])]

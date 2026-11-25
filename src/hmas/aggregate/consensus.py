@@ -113,5 +113,5 @@ def consensus_tables(cfg: Config) -> dict:
         out[f"xspec/{v}"] = {"days": [1, 3, 5, 7, 10, 15], **sp}
     write_text(A / "consensus_tables.json", json.dumps(out, default=float))
     r = out["z500/global"]; j5 = days.index(5)
-    print(f"consensus_tables.json: {len(recs)} dates; Z500 global day 5 ECR (13 AI) {r['ECR_AI13'][j5]:.3f}")
+    print(f"consensus_tables.json: {len(recs)} dates; Z500 global day 5 ECR ({len(AI)} AI forecasts) {r['ECR_AI13'][j5]:.3f}")
     return out

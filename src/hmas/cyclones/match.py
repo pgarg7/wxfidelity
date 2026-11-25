@@ -154,7 +154,10 @@ def score_setting(cfg: Config, setting: str = "headline", storms=None, glob: str
     wind = args["wind"] if wind is None else wind
     storms = storms if storms is not None else load_ibtracs(cfg.paths.reference / "ibtracs.csv")
     allrows, allfa, meta = [], [], []
+    cohort = set(cfg.registry.forecasts) | {"era5"}            # tracks of forecasts outside the registry are left out
     for p in sorted(Path(cfg.layout.genesis_tracks).glob(glob)):
+        if p.name.split("_")[0] not in cohort:
+            continue
         rows, fa, n_exist, n_tr = score_file(p, storms, dist, win, wind_min=wind)
         allrows += rows; allfa += fa; meta.append({"file": p.stem, "n_events": len(rows), "n_hits": sum(r["hit"] for r in rows),
                                                     "n_false_alarms": len(fa), "n_existing": n_exist, "n_tracks": n_tr})

@@ -26,7 +26,8 @@ Python ≥ 3.11. The core (tables, HMAS, statistics) needs only NumPy; the rest 
 |---|---|---|
 | `stages` | per-forecast stages (spectra, balance, extremes, ensembles, cyclones; CPU or CUDA GPU) | torch, torch-harmonics, netCDF4 |
 | `figures` | the paper's figures | matplotlib, pillow |
-| `prepare` | data preparation from public sources and the date screening | requests, numcodecs, zarr, scipy, netCDF4 |
+| `prepare` | data preparation from public sources and the date screening | requests, numcodecs, scipy, netCDF4 |
+| `convert` | `hmas convert`: model output in xarray / zarr (format 2 or 3) / netCDF / GRIB | xarray, zarr, cfgrib, eccodes |
 | `remote` | forecasts or a mirror on remote storage (s3://, gs://, https://) | fsspec, s3fs |
 | `all` | everything, plus pytest | |
 
@@ -37,6 +38,22 @@ conda activate hmas
 # or: pip install -e ".[all]"
 pytest -q                                 # about a minute on a CPU
 ```
+
+## Using HMAS with a coding agent
+
+Point any coding agent (Claude Code, Codex, Cursor, Copilot, Gemini CLI, ...) at this repository and ask, for example,
+*"evaluate my model's forecasts in /data/mymodel.zarr with HMAS and give me its report card"*. The agent instructions
+are in [AGENTS.md](AGENTS.md) (Claude Code reads them through CLAUDE.md). The commands are built for that use:
+
+| Command | Does |
+|---|---|
+| `hmas init --model NAME ...` | writes `hmas.toml` from options, with the model added to the cohort |
+| `hmas convert SOURCE --model NAME` | Earth2Studio / WeatherBench 2 / xarray / zarr / netCDF / GFS and IFS GRIB output → HMAS forecast files |
+| `hmas validate NAME` | checks the files against the format, with the fix for every problem |
+| `hmas doctor` | what is installed, what exists, what is missing, and the next commands with their download sizes |
+| `hmas evaluate NAME --dry-run` | what would run, what is still missing, how long it takes |
+
+Each has `--json` output and the exit codes 0 (success), 1 (problems found) and 2 (usage or settings error).
 
 ## Quick start
 
@@ -86,6 +103,7 @@ python examples/03_report_card.py ./hmas_demo && python examples/04_sfs_your_ens
 ```bash
 # 1. inputs built from public data
 hmas prepare era5 && hmas prepare static && hmas prepare climatology  # ERA5 per start date, land-sea mask, WB2 climatology
+hmas prepare ibtracs                                                  # IBTrACS best tracks
 hmas prepare reference moments && hmas prepare reference reference   # trend-aware T2M reference (ARCO-ERA5)
 hmas prepare cmorph
 hmas prepare fonts && hmas prepare natural-earth
@@ -140,7 +158,9 @@ Full definitions, the companion PCS, the five weighting schemes and every other 
 
 | Command | Does |
 |---|---|
-| `hmas config show\|check\|init` | settings |
+| `hmas init [--model NAME ...]`, `hmas config show\|check\|init` | settings |
+| `hmas doctor [--json]` | status of inputs and outputs, and the next commands |
+| `hmas convert SOURCE... --model NAME [--dry-run]`, `hmas validate NAME` | forecast files from xarray / zarr / netCDF / GRIB, and their check |
 | `hmas prepare era5\|static\|climatology\|reference\|cmorph\|screen-temperature\|screen-hazards\|select-dates\|fonts\|natural-earth` | inputs from public data |
 | `hmas stream\|events\|beta\|ensemble\|consensus [--inits ...] [--models ...] [--device cuda:0]` | per-forecast stages |
 | `hmas maps`, `hmas genesis detect` | event-map crops; cyclone detection and tracking |

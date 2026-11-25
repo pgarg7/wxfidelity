@@ -1,5 +1,9 @@
 """The ``hmas`` command line.
 
+    hmas init [--model NAME --objective ... --forecasts URL --results DIR --data DIR]   write hmas.toml (non-interactive)
+    hmas doctor [--json]                what is installed, what exists, what is missing, and the next commands
+    hmas validate MODEL [--json]        check a model's forecast files against the format the stages read
+    hmas convert SOURCE... --model NAME convert xarray / zarr / netCDF / GRIB output to HMAS forecast files ([convert])
     hmas [--config FILE] config show|check|init
     hmas stream|events|beta|ensemble|consensus [--inits ...] [--models ...] [--device cuda:0]
                                         per-forecast stages (the [stages] extra; all 30 start dates by default)
@@ -15,6 +19,7 @@
     hmas evaluate MODEL [--no-stages]   one added forecast: its stages, every table with it included, its report card
     hmas report MODEL [--day 5]         one forecast's report card (report.md, report.json, figures) from the tables
     hmas demo make DIR                  a synthetic demo cohort with known answers (then: hmas --config DIR/hmas.toml run)
+    hmas demo export DIR --model M --out OUT.zarr [--layout earth2studio|weatherbench2]   a demo model as zarr (to convert)
     hmas figures [NAME ...] [--list]    the paper's figures from the tables (the [figures] extra)
     hmas prepare era5 [--inits ...] [--kinds verification tc_surface balance]   per-start-date ERA5 files (public ARCO-ERA5)
     hmas prepare static | climatology [--inits ...]   land-sea mask; WB2 climatology for the start dates' days of year
@@ -22,10 +27,15 @@
     hmas prepare cmorph [--start 2024-01-01 --end 2026-05-31]
     hmas prepare screen-temperature | screen-hazards [rain|wind|both] | select-dates | fonts | natural-earth
     hmas parity --stored DIR            compare the results folder with stored results
+
+Exit codes: 0 success, 1 problems found (validation errors, stage failures, parity differences), 2 usage or settings
+error. --json (doctor, validate, convert, evaluate, report, parity) prints one JSON document on stdout; --dry-run
+(evaluate, run, convert, prepare era5|climatology|reference) shows what would happen without doing it.
 """
 from __future__ import annotations
 
 import argparse
+import json
 import sys
 from pathlib import Path
 
@@ -56,7 +66,7 @@ def _cmd_config(cfg, a):
             print(f"[{sec}]"); [print(f"  {k} = {v}") for k, v in vars(getattr(cfg, sec)).items()]
         print(f"registry: {len(cfg.registry.forecasts)} forecasts, {len(cfg.registry.inits)} start dates")
         return
-    # check: which inputs and stage outputs exist
+    # check: which inputs and stage outputs exist (hmas doctor has the full picture and the next steps)
     lay = cfg.layout
     rows = [("results folder", lay.results), ("reference folder", cfg.paths.reference), ("ERA5 folder", cfg.paths.era5),
             ("streaming records", lay.run_a_files), ("events records", lay.events_a_files), ("tail-calibration records", lay.events_b_files),
@@ -150,23 +160,133 @@ def _cmd_tables(cfg, a):
 
 
 def _cmd_run(cfg, a):
+    if a.dry_run:
+        from .evaluate import plan, print_plan
+        p = plan(cfg, a.models); _out(a, p, print_plan); sys.exit(0 if p["ready"] else 1)
     from .pipeline import run
     sys.exit(1 if run(cfg, a.models, a.inits, a.device) else 0)
 
 
 def _cmd_evaluate(cfg, a):
-    from .evaluate import evaluate
+    from .evaluate import evaluate, plan, print_plan
+    if a.dry_run:
+        p = plan(cfg, [a.model]); _out(a, p, print_plan); sys.exit(0 if p["ready"] else 1)
     r = evaluate(cfg, a.model, run_stages=not a.no_stages, device=a.device, report=not a.no_report, day=a.day)
+    if a.json:
+        r.update(_report_summary(cfg, a.model, a.day) if r.get("report") else {})
+        _emit(r)
     sys.exit(1 if r["failures"] else 0)
+
+
+def _report_summary(cfg, model, day):
+    from .report import collect
+    c = collect(cfg, model, day)
+    return {"hmas": c["hmas"], "components": {k: v.get("value") for k, v in c["components"].items()},
+            "strongest": c.get("strongest"), "weakest": c.get("weakest"),
+            "Q": c["spectral"].get("Q_band", {}).get("value"), "extremes": c.get("extremes"), "cyclones": c.get("cyclones"),
+            "shared_error_available": c["shared_error"]["available"]}
 
 
 def _cmd_report(cfg, a):
     from .report import write_report
-    write_report(cfg, a.model, day=a.day, out=a.out, with_figures=not a.no_figures)
+    p = write_report(cfg, a.model, day=a.day, out=a.out, with_figures=not a.no_figures)
+    if a.json:
+        _emit({"model": a.model, "report": str(p), "report_json": str(p.with_name("report.json")), **_report_summary(cfg, a.model, a.day)})
+
+
+_STDOUT = sys.stdout                                  # with --json, progress goes to stderr and only JSON to stdout
+
+
+def _emit(obj):
+    print(json.dumps(obj, indent=1, default=str), file=_STDOUT, flush=True)
+
+
+def _out(a, result, printer):
+    """--json: one JSON document on stdout; otherwise the readable form."""
+    if getattr(a, "json", False):
+        _emit(result)
+    else:
+        printer(result)
+
+
+def _cmd_doctor(cfg, a):
+    from .doctor import doctor, print_doctor
+    r = doctor(cfg, a.inits); _out(a, r, print_doctor)
+    sys.exit(0 if r["ready"] else 1)
+
+
+def _cmd_validate(cfg, a):
+    from .validate import print_report, validate
+    r = validate(cfg, a.model, a.inits, values=a.values); _out(a, r, print_report)
+    sys.exit(0 if r["ok"] else 1)
+
+
+INIT_TEMPLATE = """# hmas settings, written by `hmas init` (only what differs from hmas/data/defaults.toml; edit freely)
+[paths]
+results = "{results}"
+reference = "{data}/ref"            # climatology, land-sea mask, T2M reference, IBTrACS
+era5 = "{data}/era5"                # per-start-date ERA5 files (hmas prepare era5)
+
+[forecasts]
+url = "{forecasts}"                 # local folder or s3://... ([remote] extra)
+template = "{template}"
+
+[numerics]
+device = "{device}"
+"""
+
+
+def _cmd_init(a):
+    from .registry import Model, _checked
+    d = Path(a.dir).resolve(); d.mkdir(parents=True, exist_ok=True)
+    p = d / "hmas.toml"
+    if p.exists() and not a.force:
+        print(f"hmas init: {p} exists; not overwritten (use --force)", file=sys.stderr); sys.exit(2)
+    data = Path(a.data or d / "hmas_data").resolve()
+    text = INIT_TEMPLATE.format(results=Path(a.results or d / "hmas_results").resolve(), data=data,
+                                forecasts=a.forecasts or data / "forecasts", template=a.template, device=a.device)
+    if a.registry:
+        text += f'\n[registry]\nfile = "{Path(a.registry).resolve()}"\n'
+    if a.model:
+        m = _checked(Model(a.model, a.label or a.model, a.objective, a.architecture, color=a.color, marker=a.marker))
+        text += (f'\n[[registry.add]]               # your model, added to the cohort\nname = "{m.name}"\nlabel = "{m.label}"\n'
+                 f'objective = "{m.objective}"\narchitecture = "{m.architecture}"\ncolor = "{m.color}"\nmarker = "{m.marker}"\n')
+    p.write_text(text)
+    cfg = load_config(p)                               # proves it loads
+    print(f"wrote {p} ({len(cfg.registry.forecasts)} forecasts, {len(cfg.registry.inits)} start dates); next: hmas --config {p} doctor")
+
+
+def _cmd_convert(cfg, a):
+    from .convert import ConvertError, convert, open_sources, print_result
+    mapping = {}
+    if a.map_file:
+        import tomllib
+        mapping.update(tomllib.loads(Path(a.map_file).read_text()).get("map", {}))
+    for m in a.map or []:
+        k, sep, v = m.partition("=")
+        if not sep:
+            print(f"hmas convert: --map {m!r}: use TARGET=NAME[@LEVEL]", file=sys.stderr); sys.exit(2)
+        mapping[k.strip()] = v.strip()
+    try:
+        src = open_sources(a.sources, a.format, a.init, cfg.forecasts.storage_options or None)
+        r = convert(cfg, a.model, src, mapping, a.inits, a.members, a.tp, a.out, a.overwrite, a.dry_run, a.allow_short)
+    except ConvertError as e:
+        if a.json:
+            _emit({"model": a.model, "ok": False, "error": str(e)})
+        else:
+            print(f"hmas convert: {e}", file=sys.stderr)
+        sys.exit(1)
+    r["ok"] = True
+    _out(a, r, lambda x: print_result(x, a.dry_run))
 
 
 def _cmd_demo(cfg, a):
     from . import demo
+    if a.action == "export":
+        if not a.model or not a.out:
+            print("hmas demo export DIR --model MODEL --out OUT.zarr [--layout earth2studio|weatherbench2]", file=sys.stderr); sys.exit(2)
+        demo.export_zarr(a.dir, a.model, a.out, a.layout)
+        return
     demo.make(a.dir, device=a.device)
     print(f"next: hmas --config {Path(a.dir).resolve() / 'hmas.toml'} run")
 
@@ -182,6 +302,29 @@ def _cmd_prepare(cfg, a):
     import datetime as dt
     from . import prepare
     what = a.what
+    rest = list(a.args or [])
+    if "--dry-run" in rest:                            # wherever it is typed, --dry-run never downloads
+        rest.remove("--dry-run"); a.dry_run = True
+    if what in ("era5", "static", "climatology", "ibtracs") and rest:
+        # options typed after the action land in the pass-through list: parse them here (unknown options are errors)
+        extra = argparse.ArgumentParser(prog=f"hmas prepare {what}")
+        extra.add_argument("--inits", nargs="+"); extra.add_argument("--jobs", type=int)
+        extra.add_argument("--kinds", nargs="+", choices=["verification", "tc_surface", "balance"])
+        extra.add_argument("--overwrite", action="store_true")
+        e = extra.parse_args(rest)
+        a.inits = e.inits or a.inits; a.kinds = e.kinds or a.kinds; a.jobs = e.jobs or a.jobs; a.overwrite = a.overwrite or e.overwrite
+        rest = []
+    a.args = rest
+    if a.dry_run and what in ("era5", "static", "climatology", "reference", "ibtracs"):
+        from .doctor import bare, doctor
+        steps = [st for st in doctor(cfg, a.inits)["next_steps"] if bare(st["command"]).startswith(f"hmas prepare {what}")]
+        for st in steps:
+            print(f"{st['command']}\n  {st['why']}: download ~{st['download_gb']:g} GB, disk ~{st['disk_gb']:g} GB, ~{st['minutes']} min")
+        print("nothing to do: the files exist" if not steps else "(dry run: nothing downloaded)")
+        return
+    if what == "ibtracs":
+        from .prepare import assets
+        return assets.ibtracs(cfg.paths.reference / "ibtracs.csv")
     if what in ("era5", "static", "climatology"):
         from .prepare import era5 as m
         return m.main(cfg, what, a.inits or (), a.kinds, a.jobs, a.overwrite)
@@ -208,10 +351,13 @@ def _cmd_prepare(cfg, a):
 def _cmd_parity(cfg, a):
     from .validation import compare_tree
     res = compare_tree(cfg.layout.results, a.stored, a.names or None, rtol=a.rtol)
-    for r in res:
-        print(r.line())
     bad = [r for r in res if not r.ok]
-    print(f"\n{len(res) - len(bad)} of {len(res)} files match" + (f" (rtol {a.rtol:g})" if a.rtol else " exactly"))
+    if a.json:
+        _emit({"files": len(res), "identical": len(res) - len(bad), "differ": [r.line() for r in bad]})
+    else:
+        for r in res:
+            print(r.line())
+        print(f"\n{len(res) - len(bad)} of {len(res)} files match" + (f" (rtol {a.rtol:g})" if a.rtol else " exactly"))
     sys.exit(1 if bad else 0)
 
 
@@ -220,6 +366,42 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--version", action="version", version=f"hmas {__version__}")
     p.add_argument("--config", help="settings file (default: $HMAS_CONFIG or ./hmas.toml)")
     sub = p.add_subparsers(dest="cmd", required=True)
+    s = sub.add_parser("init", help="write hmas.toml from options (non-interactive)")
+    s.add_argument("--dir", default=".", help="folder of hmas.toml (default: here)")
+    s.add_argument("--results", help="results folder (default: DIR/hmas_results)")
+    s.add_argument("--data", help="inputs folder holding ref/ (climatology, land-sea mask, T2M reference, IBTrACS) and era5/; "
+                                  "hmas prepare writes there (default: DIR/hmas_data)")
+    s.add_argument("--forecasts", help="forecast folder or URL; hmas convert writes there (default: DATA/forecasts)")
+    s.add_argument("--template", default="{model}/{model}_{init}_{member}.nc")
+    s.add_argument("--device", default="cuda", help="cuda, cuda:1 or cpu")
+    s.add_argument("--registry", help="your own registry TOML (default: the paper's cohort and start dates)")
+    s.add_argument("--model", help="your model's name (letters and digits)"); s.add_argument("--label")
+    s.add_argument("--objective", default="point", choices=["point", "distributional", "nwp"])
+    s.add_argument("--architecture", default="", help="graph | transformer | spherical | latent (for the attribution families)")
+    s.add_argument("--color", default="#7b3fbf"); s.add_argument("--marker", default="D")
+    s.add_argument("--force", action="store_true", help="overwrite an existing hmas.toml")
+    s.set_defaults(fn=None)
+    s = sub.add_parser("convert", help="convert xarray / zarr / netCDF / GRIB model output to HMAS forecast files")
+    s.add_argument("sources", nargs="+", help="zarr stores, netCDF or GRIB files (globs allowed), or fsspec URLs")
+    s.add_argument("--model", required=True, help="the model's name in the registry (letters and digits)")
+    s.add_argument("--format", default="auto", choices=["auto", "zarr", "netcdf", "grib"])
+    s.add_argument("--map", nargs="+", metavar="TARGET=NAME[@LEVEL]", help="source names of fields not recognised, e.g. z500=hgt@500")
+    s.add_argument("--map-file", help="TOML file with a [map] table of TARGET = \"NAME[@LEVEL]\"")
+    s.add_argument("--inits", nargs="+", help="start dates to convert (default: all in the sources)")
+    s.add_argument("--init", help="the start date of a source whose time axis holds valid times")
+    s.add_argument("--members", type=int, help="convert the first N members only")
+    s.add_argument("--tp", choices=["interval", "accumulated"], help="precipitation 'tp': per 6 h or accumulated since the start")
+    s.add_argument("--out", help="output folder (default: the [forecasts] location of hmas.toml)")
+    s.add_argument("--allow-short", action="store_true", help="write forecasts shorter than 360 h (for checking only; the stages refuse them)")
+    s.add_argument("--overwrite", action="store_true"); s.add_argument("--dry-run", action="store_true"); s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=_cmd_convert)
+    s = sub.add_parser("doctor", help="what is installed, what exists, what is missing, and the next commands")
+    s.add_argument("--inits", nargs="+", help="start dates (default: the registry's)"); s.add_argument("--json", action="store_true")
+    s.set_defaults(fn=_cmd_doctor)
+    s = sub.add_parser("validate", help="check a model's forecast files against the format the stages read")
+    s.add_argument("model"); s.add_argument("--inits", nargs="+"); s.add_argument("--json", action="store_true")
+    s.add_argument("--values", default="first", choices=["first", "all", "none"], help="value checks on the first file, every file or none")
+    s.set_defaults(fn=_cmd_validate)
     s = sub.add_parser("config", help="show, check or create settings"); s.add_argument("action", choices=["show", "check", "init"]); s.set_defaults(fn=_cmd_config)
     def stage_args(s, members=True, models=True):
         s.add_argument("--inits", nargs="+", help="start dates YYYYMMDDTHHMMSSZ (default: the registry's)")
@@ -249,36 +431,60 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--run", action="store_true", help="with 'sensitivity': score all six settings first")
     s.set_defaults(fn=_cmd_genesis)
     s = sub.add_parser("tables", help="every table of the paper from the per-file records"); s.set_defaults(fn=_cmd_tables)
-    s = sub.add_parser("run", help="every per-forecast stage, then every table"); stage_args(s, members=False); s.set_defaults(fn=_cmd_run)
+    s = sub.add_parser("run", help="every per-forecast stage, then every table"); stage_args(s, members=False)
+    s.add_argument("--dry-run", action="store_true"); s.add_argument("--json", action="store_true"); s.set_defaults(fn=_cmd_run)
     s = sub.add_parser("evaluate", help="evaluate one added forecast against the cohort"); s.add_argument("model")
     s.add_argument("--no-stages", action="store_true", help="only the tables and the report (the stages have run)")
     s.add_argument("--no-report", action="store_true"); s.add_argument("--day", type=int, default=5); s.add_argument("--device")
+    s.add_argument("--dry-run", action="store_true", help="show what would run and what is missing"); s.add_argument("--json", action="store_true")
     s.set_defaults(fn=_cmd_evaluate)
     s = sub.add_parser("report", help="one forecast's report card"); s.add_argument("model"); s.add_argument("--day", type=int, default=5)
     s.add_argument("--out", help="folder (default: <results>/reports/MODEL)"); s.add_argument("--no-figures", action="store_true")
+    s.add_argument("--json", action="store_true")
     s.set_defaults(fn=_cmd_report)
-    s = sub.add_parser("demo", help="write the synthetic demo cohort"); s.add_argument("action", choices=["make"]); s.add_argument("dir")
-    s.add_argument("--device"); s.set_defaults(fn=_cmd_demo)
+    s = sub.add_parser("demo", help="write the synthetic demo cohort, or export one demo model as zarr")
+    s.add_argument("action", choices=["make", "export"]); s.add_argument("dir")
+    s.add_argument("--device"); s.add_argument("--model", help="export: demo model (e.g. mymodel)"); s.add_argument("--out", help="export: zarr path")
+    s.add_argument("--layout", default="earth2studio", choices=["earth2studio", "weatherbench2"]); s.set_defaults(fn=_cmd_demo)
     s = sub.add_parser("prepare", help="inputs built from public sources (the [prepare] extra)")
-    s.add_argument("what", choices=["era5", "static", "climatology", "reference", "cmorph", "screen-temperature", "screen-hazards", "select-dates", "fonts", "natural-earth"])
+    s.add_argument("what", choices=["era5", "static", "climatology", "ibtracs", "reference", "cmorph", "screen-temperature", "screen-hazards", "select-dates", "fonts", "natural-earth"])
     s.add_argument("--start", default="2024-01-01"); s.add_argument("--end", default="2026-05-31")
     s.add_argument("--inits", nargs="*", help="era5/climatology: start dates (default: the registry's)")
     s.add_argument("--kinds", nargs="*", choices=["verification", "tc_surface", "balance"], help="era5: which files (default: all three)")
     s.add_argument("--jobs", type=int, default=4, help="era5: parallel downloads"); s.add_argument("--overwrite", action="store_true")
+    s.add_argument("--dry-run", action="store_true", help="era5/static/climatology/reference/ibtracs: sizes, no download")
     s.add_argument("args", nargs=argparse.REMAINDER, help="passed on (reference: moments|reference --days --hours --jobs --threads)")
     s.set_defaults(fn=_cmd_prepare)
     s = sub.add_parser("figures", help="the paper's figures from the tables")
     s.add_argument("names", nargs="*"); s.add_argument("--list", action="store_true"); s.set_defaults(fn=_cmd_figures)
     s = sub.add_parser("parity", help="compare the results folder with stored results")
     s.add_argument("--stored", required=True); s.add_argument("--rtol", type=float, default=0.0); s.add_argument("names", nargs="*")
+    s.add_argument("--json", action="store_true")
     s.set_defaults(fn=_cmd_parity)
     return p
 
 
 def main(argv=None):
+    global _STDOUT
+    _STDOUT = sys.stdout
     a = build_parser().parse_args(argv)
-    cfg = load_config(a.config)
-    a.fn(cfg, a)
+    if a.cmd == "init":
+        try:
+            return _cmd_init(a)
+        except ValueError as e:
+            print(f"hmas init: {e}", file=sys.stderr); sys.exit(2)
+    try:
+        cfg = load_config(a.config)
+    except (OSError, ValueError, KeyError, TypeError) as e:     # unreadable or invalid settings: exit code 2
+        print(f"hmas: settings error: {e}", file=sys.stderr); sys.exit(2)
+    import warnings
+    warnings.filterwarnings("ignore", message="The given NumPy array is not writable")   # torch, harmless (read-only weights)
+    if getattr(a, "json", False):
+        import contextlib
+        with contextlib.redirect_stdout(sys.stderr):         # progress lines to stderr; _emit writes the JSON to stdout
+            a.fn(cfg, a)
+    else:
+        a.fn(cfg, a)
 
 
 if __name__ == "__main__":

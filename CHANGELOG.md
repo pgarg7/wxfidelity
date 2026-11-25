@@ -39,7 +39,19 @@ The analysis of the revised paper. Definitions change, so scores are not compara
 - `hmas prepare era5|static|climatology`: the per-start-date ERA5 files, the land-sea mask and the WB2 climatology
   subset from public sources (the code that wrote the paper's files was not kept; the rebuilt balance file of
   2024-01-10 and the static file are identical to the paper's).
-- Robustness for other cohorts: model names are checked (letters and digits); the error-doubling window uses the
+- Agent-friendly setup: AGENTS.md (CLAUDE.md imports it). New commands:
+  - `hmas init` writes `hmas.toml` from options;
+  - `hmas convert` turns xarray / zarr / netCDF / GRIB output into HMAS forecast files, recognising the Earth2Studio,
+    WeatherBench 2, GFS and IFS layouts;
+  - `hmas validate` checks forecast files, with a fix for every problem;
+  - `hmas doctor` reports status and the next commands, with download sizes;
+  - `hmas prepare ibtracs` downloads the IBTrACS best tracks;
+  - `--dry-run` on evaluate, run, convert and prepare; `--json` on doctor, validate, convert, evaluate, report and
+    parity;
+  - documented exit codes (0 / 1 / 2); the `[convert]` extra.
+- The data preparation no longer needs zarr: the climatology is read block by block with numcodecs.
+- Robustness for other cohorts: the resampling block is shortened for cohorts of fewer than 9 start dates (the
+  paper's 30 keep blocks of 3); genesis scoring uses only the registry's forecasts; model names are checked (letters and digits); the error-doubling window uses the
   available leads in 24–120 h; tables skip forecasts without records; genesis summaries of empty groups are NaN.
 
 ### Removed

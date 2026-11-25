@@ -42,9 +42,11 @@ def _place(values: dict, key: str, higher_better=True) -> dict:
     if key not in vals:
         return {"value": None}
     best = max(vals, key=vals.get) if higher_better else min(vals, key=vals.get)
+    tied = [m for m in vals if vals[m] == vals[best]]
+    shown = best if len(tied) == 1 else ("all " + str(len(vals)) if len(tied) == len(vals) else ", ".join(tied))
     r, n = _rank(vals, key, higher_better)
-    return {"value": vals[key], "median": float(np.median(list(vals.values()))), "best": best, "best_value": vals[best],
-            "rank": r, "of": n}
+    return {"value": vals[key], "median": float(np.median(list(vals.values()))), "best": shown, "best_value": vals[best],
+            "best_models": tied, "rank": r, "of": n}
 
 
 def collect(cfg: Config, model: str, day: int = 5) -> dict:
@@ -72,6 +74,7 @@ def collect(cfg: Config, model: str, day: int = 5) -> dict:
                               "kendall_W": H[d]["kendall_W_HMAS7"]}
     rows = {r["model"]: r for r in H[str(day)]["rows"]} if str(day) in H else {}
     out["components"] = {c: _place({m: rows[m][c] for m in rows}, model) for c in COMPONENTS} if model in rows else {}
+    out["strongest"], out["weakest"] = _extremes(out["components"], {c: [rows[m][c] for m in rows] for c in COMPONENTS} if rows else {})
     # ---- skill
     sk = _maybe(A / "skill_daily.json")
     out["skill"] = {}
@@ -143,6 +146,20 @@ def collect(cfg: Config, model: str, day: int = 5) -> dict:
                           "FI_band_bound_sqrtPR": r["FI_band_bound_sqrtPR"], "SFI_at_optimum": r["SFI_at_optimum"],
                           "SII_at_optimum": r["SII_at_optimum"], "front": sf["pareto_front"]}
     return out
+
+
+def _extremes(comps: dict, cohort: dict):
+    """The strongest and weakest components: farthest above and below the cohort median (all seven are on the same
+    0..1 scale, as combined in HMAS); components on which the whole cohort is equal (e.g. all at a cap) are left out."""
+    d = {}
+    for c, p in comps.items():
+        vals = [v for v in cohort.get(c, []) if v is not None and np.isfinite(v)]
+        if p.get("value") is not None and len(vals) >= 2 and np.ptp(vals) > 0:
+            d[c] = p["value"] - p["median"]
+    if not d:
+        return [], []
+    best, worst = max(d, key=d.get), min(d, key=d.get)
+    return ([best] if d[best] > 0 else []), ([worst] if d[worst] < 0 else [])
 
 
 def _shared_error(cons_dir: Path, model: str, day: int):
@@ -222,7 +239,8 @@ def markdown(r: dict) -> str:
     d = r["day"]; L = []
     L.append(f"# Report card: {r['label']} (`{r['model']}`, {r['objective']} objective)\n")
     L.append(f"{r['n_dates']} start dates; values at day {d} unless stated; each compared with the cohort of "
-             f"{len(r['cohort'])} forecasts ({', '.join(r['cohort'])}).\n")
+             f"{len(r['cohort'])} forecasts ({', '.join(r['cohort'])}); the cohort median includes this forecast; "
+             "\"Best\" lists every forecast sharing the best value.\n")
     if r["hmas"]:
         L.append("## Holistic Model Assessment Score\n\n| Day | HMAS | Rank | HMAS_c | Rank_c | Range over 5 weightings | Kendall's W |\n|---|---|---|---|---|---|---|")
         for k, h in r["hmas"].items():
@@ -231,6 +249,10 @@ def markdown(r: dict) -> str:
     if r["components"]:
         L.append(f"## The seven components (day {d})\n\n| Component | Value | Cohort median | Best | Rank |\n|---|---|---|---|---|")
         L += [_line(LABEL[c], r["components"][c]) for c in COMPONENTS]
+        if r.get("strongest") or r.get("weakest"):
+            L.append(f"\nStrongest relative to the cohort: {', '.join(LABEL[c] for c in r['strongest']) or '–'}; weakest: "
+                     f"{', '.join(LABEL[c] for c in r['weakest']) or '–'} (farthest above and below the cohort median at day {d}; "
+                     "components equal across the whole cohort are left out).")
         L.append("")
     if r["skill"]:
         s = r["skill"]

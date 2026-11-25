@@ -43,3 +43,19 @@ def natural_earth(dest: str | Path) -> list[Path]:
         p = dest / f"{name}.geojson"; p.write_bytes(b); out.append(p)
         print(f"{name}: {len(b) / 1e6:.1f} MB, sha256 {hashlib.sha256(b).hexdigest()[:12]}")
     return out
+
+
+IBTRACS_URL = ("https://www.ncei.noaa.gov/data/international-best-track-archive-for-climate-stewardship-ibtracs/"
+               "v04r01/access/csv/ibtracs.since1980.list.v04r01.csv")
+
+
+def ibtracs(dest: str | Path) -> Path:
+    """The IBTrACS v04r01 since-1980 CSV (NOAA NCEI, ~145 MB) as <reference>/ibtracs.csv (cyclones, date selection)."""
+    import os
+    dest = Path(dest); dest.parent.mkdir(parents=True, exist_ok=True)
+    data = _get(IBTRACS_URL)
+    if not data.startswith(b"SID,"):
+        raise ValueError(f"{IBTRACS_URL} did not return the IBTrACS CSV")
+    tmp = dest.with_name(dest.name + ".partial"); tmp.write_bytes(data); os.replace(tmp, dest)
+    print(f"IBTrACS ({len(data) / 1e6:.0f} MB, sha256 {hashlib.sha256(data).hexdigest()[:16]}...) -> {dest}")
+    return dest

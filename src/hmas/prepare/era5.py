@@ -153,6 +153,17 @@ def build(cfg, init, kind: str, jobs: int = 4, overwrite: bool = False, out: str
     path.parent.mkdir(parents=True, exist_ok=True)
     partial = path.with_name(path.name + ".partial")
     sources = set()
+    try:
+        _write(netCDF4, partial, kind, t0, fields, leads, chunks, level, attrs, tasks, times, jobs, sources)
+    except BaseException:                              # interrupted or failed: no half-written file is left behind
+        partial.unlink(missing_ok=True)
+        raise
+    os.replace(partial, path)
+    print(f"written {path}")
+    return path
+
+
+def _write(netCDF4, partial, kind, t0, fields, leads, chunks, level, attrs, tasks, times, jobs, sources):
     with netCDF4.Dataset(partial, "w", format="NETCDF4") as d:
         d.createDimension("time", len(leads)); d.createDimension("latitude", 721); d.createDimension("longitude", 1440)
         tv = d.createVariable("time", "i8", ("time",))
@@ -187,9 +198,6 @@ def build(cfg, init, kind: str, jobs: int = 4, overwrite: bool = False, out: str
         d.source_files = json.dumps(sorted(sources)); d.fallbacks = "[]"
         for k, v in attrs.items():
             d.setncattr(k, v)
-    os.replace(partial, path)
-    print(f"written {path}")
-    return path
 
 
 def era5(cfg, inits, kinds=("verification", "tc_surface", "balance"), jobs: int = 4, overwrite: bool = False) -> list[Path]:
@@ -242,13 +250,13 @@ def climatology(cfg, inits, variables=None, uri: str = WB2_CLIMATOLOGY) -> list[
     """Fill [era5] climatology files with the WB2 1990-2019 mean at the hours and days of year the start dates need."""
     import netCDF4
     from ..constants import CLIM_VARS
-    from ..io.public_zarr import open_public
-    g = open_public(uri)
-    lat = np.asarray(g["latitude"][:]); flip = lat[0] < lat[-1]
-    if not np.allclose(lat[::-1] if flip else lat, LAT) or not np.allclose(np.asarray(g["longitude"][:]), LON):
+    from ..io.public_zarr import PublicStore, array_meta, read_array, read_block
+    g = PublicStore(uri)
+    lat = read_array(g, "latitude"); flip = lat[0] < lat[-1]
+    if not np.allclose(lat[::-1] if flip else lat, LAT) or not np.allclose(read_array(g, "longitude"), LON):
         raise ValueError(f"{uri}: not the 721 x 1440 ERA5 grid")
-    hours = [int(h) for h in g["hour"][:]]; doys = [int(x) for x in g["dayofyear"][:]]
-    levels = [int(x) for x in g["level"][:]]
+    hours = [int(h) for h in read_array(g, "hour")]; doys = [int(x) for x in read_array(g, "dayofyear")]
+    levels = [int(x) for x in read_array(g, "level")]
     need = needed_days(inits)
     out = []
     for alias in variables or CLIM_VARS:
@@ -275,14 +283,19 @@ def climatology(cfg, inits, variables=None, uri: str = WB2_CLIMATOLOGY) -> list[
             todo = [(hours.index(h), doys.index(doy)) for h, days in sorted(need.items()) for doy in sorted(days)]
             if not new:
                 todo = [(hi, di) for hi, di in todo if not np.isfinite(v[hi, di, 360, 720])]   # already filled
-            ch, cd = g[var].chunks[:2]
+            meta = array_meta(g, var)
+            ch, cd = meta["chunks"][:2]
+            if any(c != s for c, s in zip(meta["chunks"][-2:], meta["shape"][-2:])) or (lev is not None and meta["chunks"][2] != 1):
+                raise ValueError(f"{uri}/{var}: unexpected block layout {meta['chunks']}")
             blocks: dict[tuple[int, int], list] = {}
             for hi, di in todo:                                    # read each stored block once
                 blocks.setdefault((hi // ch, di // cd), []).append((hi, di))
             for (bh, bd), cells in sorted(blocks.items()):
                 h0, d0 = bh * ch, bd * cd
-                sel = (slice(h0, h0 + ch), slice(d0, d0 + cd)) + (() if lev is None else (levels.index(lev),))
-                slab = np.asarray(g[var][sel], dtype=np.float32)    # (<=ch, <=cd, lat, lon)
+                idx = (bh, bd) + (() if lev is None else (levels.index(lev),)) + (0, 0)
+                slab = read_block(g, var, idx).astype(np.float32)   # (ch, cd, [1,] lat, lon)
+                if lev is not None:
+                    slab = slab[:, :, 0]
                 if var == "geopotential":
                     slab = slab / GRAVITY
                 for hi, di in cells:

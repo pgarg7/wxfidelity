@@ -99,8 +99,13 @@ def sensitivity_table(cfg: Config) -> dict:
     checks = {c: f() for c, need, f in statements if need <= have}
     json_out = {c: bool(v) for c, v in checks.items()}
     write_text(G / "sensitivity_checks.json", json.dumps(json_out, indent=1))
-    for c, v in checks.items():
-        print(f"  {'YES' if v else 'no '}  {c}")
+    from ..registry import PAPER
+    if set(PAPER.forecasts) <= set(MODELS):              # the paper's cohort: print its statements
+        print("  statements of the paper on cyclone genesis, checked under every setting (no = does not hold):")
+        for c, v in checks.items():
+            print(f"  {'YES' if v else 'no '}  {c}")
+    else:
+        print(f"  the paper's genesis statements are evaluated for this cohort in {G / 'sensitivity_checks.json'} (not printed)")
     return json_out
 
 

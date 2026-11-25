@@ -142,5 +142,5 @@ def model_tables(cfg: Config) -> dict:
     meta = {"inits": I, "days": DAYS, "nboot": NBOOT, "block": BLOCK, "models": MODELS, "family": FAMILY}
     out = {"meta": meta, "tables": tab}
     write_text(OUT / "model_tables.json", json.dumps(out))
-    print(f"aggregated {len(tab)} model/object tables over {n} dates -> {OUT / 'model_tables.json'}")
+    print(f"aggregated {len(tab)} tables (each forecast's m000, pooled ensemble members, ERA5) over {n} dates -> {OUT / 'model_tables.json'}")
     return out

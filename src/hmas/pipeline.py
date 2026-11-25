@@ -14,6 +14,15 @@ def tables(cfg: Config, skip=()) -> None:
     from .composite import activity_rank, hmas_tables
     from .cyclones import run_sensitivity
     from .sfs import sfs_all
+    import warnings
+    import numpy as np
+    with warnings.catch_warnings(), np.errstate(invalid="ignore", divide="ignore"):
+        # empty slices and 0/0 give NaN for scores a cohort cannot have (e.g. one ensemble, no rain): expected, not errors
+        warnings.simplefilter("ignore", RuntimeWarning)
+        _tables(cfg, skip, STEPS, attribution, activity_rank, hmas_tables, run_sensitivity, sfs_all)
+
+
+def _tables(cfg, skip, STEPS, attribution, activity_rank, hmas_tables, run_sensitivity, sfs_all):
     if "aggregate" not in skip:
         for name, step in STEPS.items():
             if name not in skip:

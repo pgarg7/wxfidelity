@@ -16,7 +16,10 @@ dependencies:
       - pillow
       - requests==2.34.2
       - numcodecs==0.15.1
-      - zarr==2.18.7
+      - zarr==3.1.6                   # hmas convert (reads zarr format 2 and 3)
       - scipy==1.17.1
+      - xarray==2026.9.0              # hmas convert
+      - cfgrib==0.9.15.1
+      - eccodes==2.50.1
       - pytest
       - -e ".[all]"

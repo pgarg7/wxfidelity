@@ -4,21 +4,14 @@
 the new model is `mymodel`; against the paper, the cohort is its 14 forecasts. Script:
 [examples/02_evaluate_new_model.py](../../examples/02_evaluate_new_model.py) (after Tutorial 1).
 
-## 1. Write the forecasts
+## 1. Add the model to the settings
 
-One netCDF file per start date and member, `{model}_{init}_{member}.nc`. The layout is in
-[docs/DATA.md](../DATA.md):
+```bash
+hmas init --dir work --model mymodel --label "My model" --objective point --architecture transformer \
+          --forecasts work/forecasts --results work/results --data work/data
+```
 
-- **Grid:** 0.25° (721 × 1440, north to south).
-- **Leads:** 0–360 h, 6-hourly (daily leads also work).
-- **Variables:** z500, t850, u500, v500, q700, t2m, msl, u10m, v10m, plus tp6 for rain if you have it.
-- **Balance snapshots:** the layer fields of the balance diagnostics, at 72, 120 and 360 h.
-
-Model names use letters and digits only.
-
-## 2. Add the model to the registry
-
-In `hmas.toml` (the demo's `hmas_mymodel.toml` does exactly this):
+This writes `work/hmas.toml` with a `[[registry.add]]` entry (the demo's `hmas_mymodel.toml` has the same entry):
 
 ```toml
 [[registry.add]]
@@ -30,8 +23,35 @@ color = "#7b3fbf"
 marker = "D"
 ```
 
-The entry is appended to the registry you use: the paper's by default, or `[registry] file = ...`. The model then
-appears in every table and figure in registry order.
+The entry is added to the registry you use: the paper's by default, or `--registry FILE`. The model then appears in
+every table and figure, among the forecasts of its objective (point-estimate, then distributional, then NWP). Model
+names use letters and digits only.
+
+## 2. Convert and check the forecasts
+
+HMAS reads one netCDF file per start date and member, `{model}_{init}_{member}.nc` ([docs/DATA.md](../DATA.md)):
+
+- **Grid:** 0.25° (721 × 1440).
+- **Leads:** 0–360 h, 6-hourly (the leads of the ERA5 files; the demo's are daily).
+- **Variables:** z500, t850, u500, v500, q700, t2m, msl, u10m, v10m.
+- **Balance snapshots:** u, v and z at 850 hPa; t at 500/600/700 hPa; q at 500/600/850 hPa.
+- **Optional:** 6-hourly precipitation.
+
+`hmas convert` writes these files from the model's own output: Earth2Studio or WeatherBench 2 zarr, other
+xarray-readable data, or GFS/IFS GRIB. It recognises the names, units and grid orientation:
+
+```bash
+hmas --config work/hmas.toml convert /data/mymodel.zarr --model mymodel --dry-run   # mapping, units, warnings
+hmas --config work/hmas.toml convert /data/mymodel.zarr --model mymodel
+hmas --config work/hmas.toml validate mymodel                                       # "OK", or each problem with its fix
+```
+
+To practise on the demo, export a demo model in a common layout and convert it back under a new name:
+
+```bash
+hmas demo export hmas_demo --model mymodel --out mymodel.zarr --layout weatherbench2   # or earth2studio
+hmas --config hmas_demo/hmas_mymodel.toml convert mymodel.zarr --model mymodel --out converted --dry-run
+```
 
 ## 3. Run
 

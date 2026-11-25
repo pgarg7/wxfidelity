@@ -173,40 +173,11 @@ def _object_fields(clim, mu, eps, frac, h, storm_keep, jitter, rng, t0=0):
     return out, snap
 
 
-class _NcWriter:
-    """A netCDF file in the forecast / ERA5 format, written one lead at a time."""
-
-    def __init__(self, path, varnames, leads, snap_vars=(), attrs=None):
-        import netCDF4 as nc
-        path = Path(path); path.parent.mkdir(parents=True, exist_ok=True)
-        self.d = d = nc.Dataset(path, "w")
-        d.createDimension("lead", len(leads)); d.createDimension("latitude", NLAT); d.createDimension("longitude", NLON)
-        d.createVariable("lead_hours", "i4", ("lead",))[:] = leads
-        d.createVariable("latitude", "f8", ("latitude",))[:] = LAT
-        d.createVariable("longitude", "f8", ("longitude",))[:] = LON
-        mk = lambda grp, v: grp.createVariable(v, "f4", ("lead", "latitude", "longitude"), zlib=True, complevel=4,
-                                               chunksizes=(1, NLAT, NLON), least_significant_digit=SIG.get(v, 3))
-        self.v = {v: mk(d, v) for v in varnames}
-        self.leads = [int(h) for h in leads]
-        self.s = {}
-        if snap_vars:
-            g = d.createGroup("physical_balance_snapshots"); g.createDimension("lead", len(SNAP))
-            g.createVariable("lead_hours", "i4", ("lead",))[:] = SNAP
-            self.s = {v: mk(g, v) for v in snap_vars}
-        for k, val in (attrs or {}).items():
-            d.setncattr(k, val)
-
-    def write(self, h, fields, snap=None):
-        i = self.leads.index(int(h))
-        for v, var in self.v.items():
-            var[i] = fields[v].astype(np.float32)
-        if snap is not None and self.s:
-            j = SNAP.index(int(h))
-            for v, var in self.s.items():
-                var[j] = snap[v].astype(np.float32)
-
-    def close(self):
-        self.d.close()
+def _NcWriter(path, varnames, leads, snap_vars=(), attrs=None):
+    """A demo file (forecast or ERA5 layout), with the demo's kept decimals."""
+    from .io.forecast_file import ForecastWriter
+    return ForecastWriter(path, varnames, leads, snap_vars, attrs, digits={v: SIG.get(v, 3) for v in (*varnames, *snap_vars)},
+                          snap_leads=SNAP)
 
 
 REGISTRY = """# The demo cohort (synthetic; see hmas.demo). mymodel is added in hmas_mymodel.toml.
@@ -373,3 +344,66 @@ def run_cohort(cfg, models=None, device: str | None = None) -> int:
     """Every stage for the given forecasts (default: the registry's), then every table. Returns the number of failures."""
     from .pipeline import run
     return run(cfg, models, device=device)
+
+
+def export_zarr(root, model: str, out, layout: str = "earth2studio") -> Path:
+    """Write one demo forecast as a zarr store in a common model-output layout, to practise ``hmas convert`` on.
+
+    layout "earth2studio": channel variables (z500, t850, ...), dims (ensemble,) time, lead_time, lat, lon;
+    "weatherbench2": long names on pressure levels, latitudes south to north, longitudes -180..180, geopotential in
+    m2 s-2, msl in hPa and 2 m temperature in deg C (all undone by hmas convert). Needs the [convert] extra."""
+    import glob as _g
+    import netCDF4 as nc
+    import xarray as xr
+    root, out = Path(root), Path(out)
+    files = sorted(_g.glob(str(root / "forecasts" / model / f"{model}_*_m*.nc")))
+    if not files:
+        raise FileNotFoundError(f"no demo forecasts of {model!r} under {root / 'forecasts'}")
+    inits = sorted({Path(f).name.split("_")[1] for f in files}); mems = sorted({Path(f).name.split("_")[2][:4] for f in files})
+    with nc.Dataset(files[0]) as d:
+        leads = np.array(d["lead_hours"][:]); sl = list(np.array(d["physical_balance_snapshots"]["lead_hours"][:]))
+    data = {v: np.full((len(mems), len(inits), len(leads), NLAT, NLON), np.nan, np.float32) for v in VARS + SNAP_VARS}
+    for a, m in enumerate(mems):
+        for b, i in enumerate(inits):
+            with nc.Dataset(root / "forecasts" / model / f"{model}_{i}_{m}.nc") as d:
+                for v in VARS:
+                    data[v][a, b] = d[v][:]
+                for v in SNAP_VARS:
+                    for k, h in enumerate(sl):
+                        data[v][a, b, list(leads).index(h)] = d["physical_balance_snapshots"][v][k]
+    t = np.array([np.datetime64(dt.datetime.strptime(i, "%Y%m%dT%H%M%SZ"), "ns") for i in inits])
+    lt = (leads.astype("int64") * 3600 * 10**9).astype("timedelta64[ns]")
+    if layout == "earth2studio":
+        ds = xr.Dataset({v: (("ensemble", "time", "lead_time", "lat", "lon"), a) for v, a in data.items()},
+                        coords={"ensemble": np.arange(len(mems)), "time": t, "lead_time": lt, "lat": LAT, "lon": LON})
+        if len(mems) == 1:
+            ds = ds.isel(ensemble=0, drop=True)
+    elif layout == "weatherbench2":
+        lev = [500, 600, 700, 850]
+        flip_roll = lambda a: np.roll(a[..., ::-1, :], NLON // 2, axis=-1)
+        def on_levels(q, scale=1.0):
+            x = np.full((len(t), len(lt), len(lev), NLAT, NLON), np.nan, np.float32)
+            for k, L in enumerate(lev):
+                if f"{q}{L}" in data:
+                    x[:, :, k] = data[f"{q}{L}"][0] * scale
+            return flip_roll(x)
+        dims3, dims2 = ("time", "prediction_timedelta", "level", "latitude", "longitude"), ("time", "prediction_timedelta", "latitude", "longitude")
+        ds = xr.Dataset({"geopotential": (dims3, on_levels("z", G), {"units": "m**2 s**-2"}),
+                         "temperature": (dims3, on_levels("t"), {"units": "K"}),
+                         "u_component_of_wind": (dims3, on_levels("u"), {"units": "m s**-1"}),
+                         "v_component_of_wind": (dims3, on_levels("v"), {"units": "m s**-1"}),
+                         "specific_humidity": (dims3, on_levels("q"), {"units": "kg kg**-1"}),
+                         "2m_temperature": (dims2, flip_roll(data["t2m"][0] - 273.15), {"units": "degC"}),
+                         "10m_u_component_of_wind": (dims2, flip_roll(data["u10m"][0]), {"units": "m s**-1"}),
+                         "10m_v_component_of_wind": (dims2, flip_roll(data["v10m"][0]), {"units": "m s**-1"}),
+                         "mean_sea_level_pressure": (dims2, flip_roll(data["msl"][0] / 100), {"units": "hPa"})},
+                        coords={"time": t, "prediction_timedelta": lt, "level": lev, "latitude": LAT[::-1],
+                                "longitude": np.roll((LON + 180) % 360 - 180, NLON // 2)})
+    else:
+        raise ValueError("layout: earth2studio or weatherbench2")
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ds.to_zarr(out, mode="w")
+    print(f"{model} ({len(inits)} start dates, {len(mems)} member(s)) -> {out} ({layout} layout)")
+    return out

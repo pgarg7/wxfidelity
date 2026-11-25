@@ -116,6 +116,7 @@ class Config:
     composite: Composite
     registry: Registry
     sources: tuple[str, ...] = ()
+    added: tuple[str, ...] = ()                    # forecasts added with [[registry.add]] (the user's own models)
 
     @property
     def layout(self) -> Layout:
@@ -200,6 +201,7 @@ def load_config(path: str | Path | None = None, overrides: dict | None = None, *
         composite=Composite(**d["composite"]),
         registry=registry,
         sources=tuple(sources),
+        added=tuple(m["name"] for m in d["registry"].get("add") or []),
     )
 
 
