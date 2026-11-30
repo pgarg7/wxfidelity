@@ -44,9 +44,10 @@ def _tables(cfg, skip, STEPS, attribution, activity_rank, hmas_tables, run_sensi
     if "sfs" not in skip:
         sfs_all(cfg)
     if "theory" not in skip:
+        from .aggregate import ensmean_tables
         from .composite import hmas_reference
         from .theory_tests import theory_tests
-        theory_tests(cfg); hmas_reference(cfg)
+        theory_tests(cfg); hmas_reference(cfg); ensmean_tables(cfg)
     if "genesis" not in skip and cfg.layout.genesis_tracks.is_dir() and cfg.paths.reference.joinpath("ibtracs.csv").exists():
         run_sensitivity(cfg)
 

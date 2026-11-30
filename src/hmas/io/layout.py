@@ -6,6 +6,7 @@ directly as ``paths.results``:
     run_a/per_file/{model}_{init}_{member}.npz   streaming pass (spectra, scores, balance, energy); era5_{init}_m000.npz
     events_a/per_file/, events_a/tc/              extremes, wind, rain and the first-pass cyclone tracker
     events_b/per_file/                            forecast-selected tail calibration
+    events_c/per_file/                            out-of-record temperatures, matched within the record
     ensemble_a/per_group/{model}_{init}.npz       ensembles
     consensus_a/per_init/consensus_{init}.npz     shared-error Gram matrices
     genesis_a/tracks/, scores_headline/, sens_*/  cyclone genesis tracks and scores
@@ -41,6 +42,8 @@ class Layout:
     def events_a_tc(self) -> Path: return self.events_a / "tc"
     @property
     def events_b_files(self) -> Path: return self.results / "events_b" / "per_file"
+    @property
+    def events_c_files(self) -> Path: return self.results / "events_c" / "per_file"
     @property
     def ensemble_groups(self) -> Path: return self.results / "ensemble_a" / "per_group"
     @property

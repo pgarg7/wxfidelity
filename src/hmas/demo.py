@@ -284,7 +284,7 @@ def make(root, device: str | None = None, seed: int = 20251125, verbose: bool = 
             x.close()
         if verbose:
             print(f"demo: start date {init} written", flush=True)
-    _write_reference(root, clim)
+    _write_reference(root, clim, seed)
     (root / "registry.toml").write_text(REGISTRY.format(inits=", ".join(f'"{i}"' for i in INITS)))
     cfg_text = CONFIG.format(root=root, device=device)
     (root / "hmas.toml").write_text(cfg_text)
@@ -294,7 +294,7 @@ def make(root, device: str | None = None, seed: int = 20251125, verbose: bool = 
     return root / "hmas.toml"
 
 
-def _write_reference(root: Path, clim: dict):
+def _write_reference(root: Path, clim: dict, seed: int = 20251125):
     import netCDF4 as nc
     ref = root / "ref"
     (ref / "clim").mkdir(parents=True, exist_ok=True)
@@ -308,13 +308,17 @@ def _write_reference(root: Path, clim: dict):
                                  zlib=True, complevel=4, least_significant_digit=SIG.get(v, 3))
             for doy in doys:
                 x[0, doy - 1] = clim[v].astype(np.float32)
-    # trend-aware T2M reference: mu = climatology, sigma = the demo's anomaly spread, records at -4 and +3.5 sigma
+    # trend-aware T2M reference: mu = climatology, sigma = the demo's anomaly spread. The local records lie between 2
+    # and 3.5 sigma from the mean, in blocks of 15 degrees, so that some places have temperatures beyond the record
+    # and others equally anomalous ones within it (the matched test of ``hmas record``). A generator of its own keeps
+    # every other file of the demo unchanged.
     sig = np.full((NLAT, NLON), T2M_SIGMA, np.float32)
+    margin = np.kron(np.random.default_rng(seed + 977).uniform(2.0, 3.5, (2, 13, 24)), np.ones((60, 60)))[:, :NLAT, :NLON].astype(np.float32)
     (ref / "t2m_reference").mkdir(parents=True, exist_ok=True)
     for doy in doys:
         a = clim["t2m"].astype(np.float32)
         np.savez_compressed(ref / "t2m_reference" / f"d{doy:03d}_h00.npz", a=a, b=np.zeros_like(a), sigma=sig,
-                            tmin=a - 4 * sig, tmax=a + 3.5 * sig, centre_year=np.int32(2007))
+                            tmin=a - margin[0] * sig, tmax=a + margin[1] * sig, centre_year=np.int32(2007))
     with nc.Dataset(ref / "era5_static.nc", "w") as d:
         d.createDimension("latitude", NLAT); d.createDimension("longitude", NLON)
         d.createVariable("latitude", "f8", ("latitude",))[:] = LAT

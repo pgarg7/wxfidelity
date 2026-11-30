@@ -192,7 +192,12 @@ def next_steps(cfg: Config, env: dict, inp: dict, fc: dict, outp: dict, inits) -
                        "record; AGENTS.md, Recipe A step 2)",
                        f"{len(cohort)} cohort forecast(s) have neither forecast files nor diagnostics: {', '.join(cohort)}"))
     for m in absent:
-        if m in cfg.added:
+        if m in cfg.added and cfg.registry.ensemble_mean(m):              # a mean of members: no forecast files of its own
+            base, size = cfg.registry.ensemble_mean(m)
+            s.append(_step(f"hmas ensemble-mean --models {m}", f"{m} is the mean of {size} members of {base}: read the members and "
+                           "score the mean as a forecast"))
+            s.append(_step("hmas tables", "every table with the mean included", minutes=10))
+        elif m in cfg.added:
             if not env["extras"]["convert"]:
                 s.append(_step('pip install -e ".[convert]"', "hmas convert needs xarray and zarr (cfgrib and eccodes for GRIB)", 0.2))
             from .convert import gb_per_file

@@ -1386,11 +1386,145 @@ def supp_s20_theory_tests(day=5, var="u500"):
     save(fig, "supp_s20_theory_tests", rows)
 
 
+# ================================================================================================ Supp. S21: ensemble means as forecasts
+MEAN_SIZES = (1, 2, 5, 10)
+SIZE_COL = {1: "#b7cfee", 2: "#7fabe3", 5: "#3f7fd0", 10: "#123f7e"}          # one hue, darker with more members averaged
+SIZE_KW = lambda M: dict(color=SIZE_COL[M], linewidth=1.6 if M in (1, 10) else 1.15)
+SIZE_PRED = lambda M: dict(color=SIZE_COL[M], linewidth=1.0, linestyle=(0, (2, 1.6)))
+SIZE_NAME = {1: "One member", 2: "Mean of 2 members", 5: "Mean of 5", 10: "Mean of 10"}
+POINT_BAND = dict(facecolor="#e4e3dd")
+SAMPLER_KW = dict(color="#8f8e88", linewidth=1.0, linestyle=(0, (3, 1.6)))
+CMEAN_KW = dict(color="#8f8e88", linewidth=1.0)
+
+
+def supp_s21_ensemble_means(day=5):
+    """The mean of M members of each stochastic model, scored as a forecast of its own (aggregate_b/ensemble_mean_tables.json):
+    a, kinetic energy by lead, with the value of the mean of M members of a calibrated sampler; b, activity per degree, with the
+    member agreement that the mean of many members approaches; c, d, divergence ratio and HMAS against the number of members
+    averaged, with the range of the point-estimate models."""
+    EM = json.load(open(A.parent / "aggregate_b" / "ensemble_mean_tables.json")); days = np.array(EM["days"]); j = list(days).index(day)
+    meta, T = V.tables(); Hd = {r["model"]: r for r in json.load(open(A / "hmas_tables.json"))[str(day)]["rows"]}
+    HR = json.load(open(A.parent / "aggregate_b" / "hmas_reference.json"))["reference"][str(day)]
+    models = [m for m in S.DISTRIB if m in EM["models"]]; rows = []
+    entry = lambda m, M: EM["models"][m]["member"] if M == 1 else EM["models"][m]["means"][str(M)]
+    ke = lambda m, M: np.array(entry(m, M).get("KE_ratio_of_means") or entry(m, M)["KE_ratio_era5"], float)
+    FH = 5.6; fig = fig_in(FH); PW, PH = 2.75, 1.7; X = (0.62, 4.12); Y = (3.42, 1.2)
+    # ---- a: kinetic energy by lead
+    ax = ax_in(fig, X[0], Y[0], PW, PH); kem = {M: np.mean([ke(m, M) for m in models], axis=0) for M in MEAN_SIZES}; pred = {}
+    for M in MEAN_SIZES:
+        if M > 1 and "KE_ratio_calibrated" in EM["models"][models[0]]["predicted"][str(M)]:
+            pred[M] = np.mean([EM["models"][m]["predicted"][str(M)]["KE_ratio_calibrated"] for m in models], axis=0)
+            ax.plot(days, pred[M], zorder=2, **SIZE_PRED(M))
+        ax.plot(days, kem[M], zorder=3, **SIZE_KW(M))
+    ser = {m: np.array(T[f"{m}/m000"]["KE_ratio_era5"]) for m in ("fengwu", "fuxi")}; lines(ax, days, ser, ["fengwu", "fuxi"], ms=2.4)
+    ax.set_ylim(*fit(list(kem.values()) + list(ser.values()) + list(pred.values()) + [[1.0]], pad=0.05)); lead(ax, days); ref_line(ax, 1.0)
+    ax.set_ylabel("500 hPa kinetic energy ÷ ERA5"); P.panel(ax, "a", "Energy")
+    for q, d in enumerate(days):
+        rows.append({"panel": "a", "day": int(d), **{f"mean_of_{M}": round(float(kem[M][q]), 4) for M in MEAN_SIZES},
+                     **{f"predicted_mean_of_{M}": round(float(pred[M][q]), 4) for M in pred}, **{m: round(float(ser[m][q]), 4) for m in ser}})
+        for m in models:
+            rows.append({"panel": "a", "day": int(d), "model": m, **{f"mean_of_{M}": round(float(ke(m, M)[q]), 4) for M in MEAN_SIZES}})
+    # ---- b: activity per degree at the day
+    ax = ax_in(fig, X[1], Y[0], PW, PH); l = np.arange(1, 201); sm = lambda y: np.convolve(np.pad(y, 2, mode="edge"), np.ones(5) / 5, mode="valid")
+    Rm = {M: np.mean([np.array(entry(m, M)["R_u500"])[j][1:201] for m in models], axis=0) for M in MEAN_SIZES}
+    Ph = np.mean([np.array(EM["models"][m]["P_hat_u500"])[j][1:201] for m in models], axis=0)
+    ax.plot(l, sm(Ph), zorder=1, **CMEAN_KW)
+    for M in MEAN_SIZES:
+        ax.plot(l, sm(Rm[M]), zorder=3, **SIZE_KW(M))
+    fw = np.array(T["fengwu/m000"]["R_u500"])[j][1:201]; ax.plot(l, sm(fw), markevery=[0, 4, 19, 59, 199], **P.mst("fengwu", 2.2))
+    ax.set_xscale("log"); ax.set_xlim(1, 200); ax.set_xticks([1, 10, 100]); ax.set_xticklabels(["1", "10", "100"])
+    ax.set_ylim(0, max(1.12, float(sm(Rm[1]).max()) + 0.05)); ref_line(ax, 1.0)
+    ax.set_xlabel("Degree ℓ"); ax.set_ylabel("Activity R(ℓ), U500"); P.panel(ax, "b", f"Activity at day {day}")
+    for k in (2, 5, 10, 20, 40, 60, 100, 150, 200):
+        rows.append({"panel": "b", "degree": k, **{f"mean_of_{M}": round(float(Rm[M][k - 1]), 4) for M in MEAN_SIZES},
+                     "member_agreement": round(float(Ph[k - 1]), 4), "fengwu": round(float(fw[k - 1]), 4)})
+    # ---- c, d: divergence ratio and HMAS against the number of members averaged
+    xs = np.arange(len(MEAN_SIZES))
+    def versus_size(ax, val, cohort, letter, title, ylabel, refs=()):
+        ax.axhspan(min(cohort), max(cohort), zorder=0, linewidth=0, **POINT_BAND)
+        for y, kw in refs:
+            ax.axhline(y, zorder=1, **kw)
+        ys = {m: [val(m, M) for M in MEAN_SIZES] for m in models}
+        for m in models:
+            ax.plot(xs, ys[m], zorder=3, **P.mst(m, 2.8))
+            rows.append({"panel": letter, "model": m, **{f"mean_of_{M}": round(float(v), 4) for M, v in zip(MEAN_SIZES, ys[m])}})
+        rows.append({"panel": letter, "model": "point-estimate models (range)", "min": round(float(min(cohort)), 4), "max": round(float(max(cohort)), 4)})
+        ax.set_xlim(-0.3, len(xs) - 0.7); ax.set_xticks(xs); ax.set_xticklabels([str(M) for M in MEAN_SIZES])
+        ax.set_ylim(*fit(list(ys.values()) + [cohort] + [[y] for y, _ in refs], pad=0.07))
+        ax.set_xlabel("Members averaged"); ax.set_ylabel(ylabel); P.panel(ax, letter, title)
+    versus_size(ax_in(fig, X[0], Y[1], PW, PH), lambda m, M: entry(m, M)["bal_divergence_rel_era5"][j],
+                [T[f"{m}/m000"]["bal_divergence_rel_era5"][meta["days"].index(day)] for m in S.POINT], "c", f"Balance at day {day}",
+                "Divergence ratio ÷ ERA5", refs=[(1.0, dict(color=AXC, linewidth=0.6))])
+    versus_size(ax_in(fig, X[1], Y[1], PW, PH), lambda m, M: entry(m, M)["hmas"][str(day)]["HMAS7"], [Hd[m]["HMAS7"] for m in S.POINT], "d",
+                f"HMAS at day {day}", "HMAS", refs=[(HR["ideal_sampler"]["HMAS"], SAMPLER_KW), (HR["conditional_mean"]["HMAS"], CMEAN_KW)])
+    key(fig, models=models + ["fengwu", "fuxi"],
+        extra_rows=[[("line", SIZE_KW(M), SIZE_NAME[M]) for M in MEAN_SIZES] + [("line", SIZE_PRED(10), "Calibrated sampler (a)")],
+                    [("line", CMEAN_KW, "Member agreement P̂(ℓ) (b); conditional mean (d)"), ("line", SAMPLER_KW, "Ideal sampler (d)"),
+                     ("patch", POINT_BAND, "Range of the eight point-estimate models (c, d)")]])
+    save(fig, "supp_s21_ensemble_means", rows)
+
+
+# ================================================================================================ Supp. S22: out-of-record temperatures, matched
+AI_KW = dict(color="#8f8e88", linewidth=2.2, solid_capstyle="butt")      # a class mean, not a model: neutral, as the predicted curves
+AI_BAND = dict(facecolor="#e4e3dd")
+
+
+def supp_s22_record_matched(day=5, var="u500"):
+    """Out-of-record 2 m temperatures (aggregate_b/record_tables.json): a, b, the error where ERA5 is beyond the 1990-2023
+    record against the error at equally anomalous points within the record (same region, lead and z_a bin), warm and cold;
+    c, the difference by lead for the AI forecasts and GFS; d, how often each forecast itself goes beyond the record."""
+    RT = json.load(open(A.parent / "aggregate_b" / "record_tables.json")); days = np.array(RT["days"]); j = list(days).index(day)
+    meta, T = V.tables(); jm = meta["days"].index(day); rows = []
+    order = [m for m in S.ORDER if m in RT["tables"]]
+    FH = 5.4; fig = fig_in(FH); PW, PH = 2.75, 1.7; X = (0.62, 4.12); Y = (3.25, 1.08)
+    q = lambda m, sign, name: RT["tables"][m][sign]["region"][name][j]
+    lim = fit([[q(m, s_, n_) for m in order for s_ in ("warm", "cold") for n_ in ("error_record", "error_matched")]], pad=0.12)
+    for c, (sign, title) in enumerate((("warm", "Warm records"), ("cold", "Cold records"))):
+        ax = ax_in(fig, X[c], Y[0], PW, PH); ax.plot(lim, lim, zorder=1, **CALIB_KW)
+        for m in order:
+            ax.plot([q(m, sign, "error_matched")], [q(m, sign, "error_record")], zorder=3, **P.mst(m, 3.6, line=False))
+            ci = np.array(RT["tables"][m][sign]["region"]["penalty_ci"])[:, j]
+            rows.append({"panel": "ab"[c], "sign": sign, "model": m, "day": day, "error_beyond_record_sigma": round(q(m, sign, "error_record"), 4),
+                         "error_matched_within_record_sigma": round(q(m, sign, "error_matched"), 4), "difference": round(q(m, sign, "penalty"), 4),
+                         "difference_lo": round(float(ci[0]), 4), "difference_hi": round(float(ci[1]), 4),
+                         "error_beyond_record_K": round(q(m, sign, "error_record_K"), 3), "mean_anomaly_sigma": round(q(m, sign, "z_a_record"), 3),
+                         "record_points": int(RT["tables"][m][sign]["n_record_points"][j])})
+        ax.set_xlim(*lim); ax.set_ylim(*lim); ax.set_xlabel("Error at the same anomaly within the record (σ)")
+        ax.set_ylabel("Error beyond the record (σ)"); P.panel(ax, "ab"[c], f"{title}, day {day}")
+    # ---- c: the difference by lead, AI forecasts and GFS (warm)
+    ax = ax_in(fig, X[0], Y[1], PW, PH); ai, gf = RT["classes"]["ai"]["warm"], RT["classes"]["nwp"]["warm"]
+    lo, hi = np.array(ai["penalty_ci"]); ax.fill_between(days, lo, hi, zorder=1, linewidth=0, **AI_BAND); ax.plot(days, ai["penalty"], zorder=3, **AI_KW)
+    g = np.array(gf["penalty"]); glo, ghi = np.array(gf["penalty_ci"]); kw = P.mst("gfs", 2.6)
+    ax.errorbar(days + 0.12, g, yerr=[g - glo, ghi - g], zorder=2, ecolor=kw["color"], elinewidth=0.6, capsize=1.6, linestyle="none")
+    ax.plot(days + 0.12, g, zorder=3, **kw); ref_line(ax, 0.0)
+    ax.set_ylim(*fit([lo, hi, glo, ghi, [0.0]], pad=0.06)); lead(ax, days, ticks=(1, 3, 5, 7, 10))
+    ax.set_ylabel("Error beyond − within the record (σ)"); P.panel(ax, "c", "Warm records, by lead")
+    for k, d in enumerate(days):
+        rows.append({"panel": "c", "day": int(d), "ai_mean_difference": round(float(ai["penalty"][k]), 4), "ai_lo": round(float(lo[k]), 4), "ai_hi": round(float(hi[k]), 4),
+                     "gfs_difference": round(float(g[k]), 4), "gfs_lo": round(float(glo[k]), 4), "gfs_hi": round(float(ghi[k]), 4),
+                     "ai_minus_gfs": round(float(RT["ai_minus_nwp"]["warm"]["penalty"][k]), 4),
+                     "ai_minus_gfs_lo": round(float(RT["ai_minus_nwp"]["warm"]["penalty_ci"][0][k]), 4),
+                     "ai_minus_gfs_hi": round(float(RT["ai_minus_nwp"]["warm"]["penalty_ci"][1][k]), 4)})
+    # ---- d: how often the forecast itself is beyond the record, against its activity
+    ax = ax_in(fig, X[1], Y[1], PW, PH); xs = {m: T[f"{m}/m000"][f"SFI_{var}"][jm] for m in order}
+    ys = {m: RT["tables"][m]["warm"]["forecast_record_ratio"][j] for m in order}
+    for m in order:
+        ax.plot([xs[m]], [ys[m]], zorder=3, **P.mst(m, 3.6, line=False))
+        rows.append({"panel": "d", "model": m, "day": day, "SFI": round(float(xs[m]), 4), "forecast_record_area_over_observed": round(float(ys[m]), 4),
+                     "hit_rate": round(float(RT["tables"][m]["warm"]["hit_rate"][j]), 4)})
+    ref_line(ax, 1.0); ax.set_yscale("log"); ax.set_ylim(*fit(list(ys.values()) + [1.0], log=True, pad=0.08)); logticks(ax, "y")
+    ax.set_xlim(*fit(list(xs.values()), pad=0.08)); ax.set_xlabel(f"Spectral Fidelity Index (U500, day {day})")
+    ax.set_ylabel("Forecast records ÷ observed records"); P.panel(ax, "d", f"Warm records forecast, day {day}")
+    key(fig, extra_rows=[[("line", CALIB_KW, "Equal errors (a, b)"), ("line", AI_KW, "Mean of the thirteen AI forecasts (c)"),
+                          ("patch", AI_BAND, "Its 90% interval (c)")]])
+    save(fig, "supp_s22_record_matched", rows)
+
+
 ALL = ["fig1_activity_information", "fig2_ratio_information", "supp_s1_ratio_information_z500", "fig3_skill", "fig4_energy", "fig5_balance",
        "fig6_consensus", "fig7_tails", "fig8_triptych", "fig9_hmas", "supp_s2_regional_z500", "supp_s3_hmas_corr", "supp_s4_balance_leads",
        "supp_s5_consensus_t", "supp_s6_events", "supp_s7_hmas_days", "supp_s8_weights", "supp_s9_t2m", "supp_s10_t850", "supp_s11_rmse_all",
        "supp_s12_regional_t", "supp_ceiling", "supp_tc", "supp_rain_wind", "supp_s16_maps", "supp_s17_ensembles", "supp_s18_ke_spectra", "supp_s19_consensus_dates",
-       "supp_s20_theory_tests"]
+       "supp_s20_theory_tests", "supp_s21_ensemble_means", "supp_s22_record_matched"]
 
 # ------------------------------------------------------------------------------------------------ entry points (package)
 def configure(cfg):
@@ -1426,5 +1560,14 @@ def draw(cfg, names=None):
         if target == "supp_s16_maps" and not (V4.NE and (Path(V4.NE) / "ne_50m_coastline.geojson").exists()):
             raise FileNotFoundError("the event maps need the Natural Earth layers in settings paths.natural_earth "
                                     "(`hmas prepare natural-earth`)")
+        if target in FROM_FIELDS and not (A.parent / "aggregate_b" / FROM_FIELDS[target][0]).exists():
+            # the two figures of the analyses that read the forecast fields: skipped in a draw of everything
+            if names:
+                raise FileNotFoundError(f"{target} needs aggregate_b/{FROM_FIELDS[target][0]} ({FROM_FIELDS[target][1]})")
+            print(f"{target} skipped: no aggregate_b/{FROM_FIELDS[target][0]} ({FROM_FIELDS[target][1]})", flush=True); continue
         globals()[target](); done.append(target); print(target, "done", flush=True)
     return done
+
+
+FROM_FIELDS = {"supp_s21_ensemble_means": ("ensemble_mean_tables.json", "`hmas ensemble-mean`, then `hmas tables`"),
+               "supp_s22_record_matched": ("record_tables.json", "`hmas record`, then `hmas tables`")}

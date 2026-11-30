@@ -6,6 +6,7 @@ models in the registry is the row order of every table and the legend order of e
 """
 from __future__ import annotations
 
+import re
 import tomllib
 from dataclasses import dataclass, field
 from functools import cached_property
@@ -14,6 +15,7 @@ from pathlib import Path
 from typing import Any
 
 OBJECTIVES = ("point", "distributional", "nwp")
+_MEAN_NAME = re.compile(r"^(?P<base>[A-Za-z0-9]+?)mean(?P<size>[0-9]+)$")
 
 
 @dataclass(frozen=True)
@@ -82,6 +84,20 @@ class Registry:
     @property
     def labels(self) -> dict[str, str]:
         return {m.name: m.label for m in self.models} | {"era5": "ERA5"}
+
+    def ensemble_mean(self, name: str) -> tuple[str, int] | None:
+        """(model, M) if ``name`` is '<distributional model of this registry>mean<M>' with M >= 2: the forecast that is the
+        mean of the members m000 .. m(M-1) of that model (``hmas ensemble-mean``). None for any other name."""
+        m = _MEAN_NAME.match(name)
+        if not m:
+            return None
+        base, size = m["base"], int(m["size"])
+        return (base, size) if base in self.distributional and size >= 2 else None
+
+    @property
+    def ensemble_means(self) -> dict[str, tuple[str, int]]:
+        """{name: (model, M)} for the forecasts of the registry that are ensemble means."""
+        return {n: p for n in self.forecasts if (p := self.ensemble_mean(n))}
 
     def with_models(self, models) -> "Registry":
         """A copy with forecasts added (dicts with the Model fields or Model objects), in the given order."""

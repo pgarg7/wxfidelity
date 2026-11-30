@@ -35,7 +35,7 @@ def fonts(dest: str | Path) -> list[Path]:
 
 
 def natural_earth(dest: str | Path) -> list[Path]:
-    """The four GeoJSON layers drawn on the event maps (Supp. Fig. S16) into dest."""
+    """The four GeoJSON layers drawn on the event maps (Supp. Fig. S19) into dest."""
     dest = Path(dest); dest.mkdir(parents=True, exist_ok=True)
     out = []
     for name in NATURAL_EARTH_LAYERS:

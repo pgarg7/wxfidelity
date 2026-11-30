@@ -87,7 +87,7 @@ cohort).
 
 ### Worked examples
 
-Five tutorials, each with a script in [examples/](examples/) that runs on the built-in demo data (a synthetic cohort
+Six tutorials, each with a script in [examples/](examples/) that runs on the built-in demo data (a synthetic cohort
 with known answers, `hmas demo make DIR`; about 2 GB and 10 minutes with a GPU):
 
 | Tutorial | Script | Shows |
@@ -97,11 +97,12 @@ with known answers, `hmas demo make DIR`; about 2 GB and 10 minutes with a GPU):
 | [3. A one-model report card](docs/tutorials/03_report_card.md) | `03_report_card.py` | `hmas report MODEL`: every score of one forecast against the cohort, with figures |
 | [4. SFS from your own ensemble](docs/tutorials/04_sfs_your_ensemble.md) | `04_sfs_your_ensemble.py` | `hmas sfs --ensemble MODEL`: feasibility ceilings from one ensemble's member agreement |
 | [5. Forecasts shorter than 15 days](docs/tutorials/05_shorter_forecasts.md) | `05_shorter_forecasts.py` | a 10-day model scored against 15-day ones: scores at the days it reaches, ASI over the common window |
+| [6. Average the members; look beyond the record](docs/tutorials/06_average_the_members.md) | `06_average_the_members.py` | `hmas ensemble-mean`: the mean of an ensemble's members scored as a forecast (the objective changed, the network fixed); `hmas record`: is a forecast worse beyond the record than at equally anomalous points within it? |
 
 ```bash
 python examples/01_demo_end_to_end.py ./hmas_demo && python examples/02_evaluate_new_model.py ./hmas_demo
 python examples/03_report_card.py ./hmas_demo && python examples/04_sfs_your_ensemble.py ./hmas_demo
-python examples/05_shorter_forecasts.py ./hmas_demo
+python examples/05_shorter_forecasts.py ./hmas_demo && python examples/06_average_the_members.py ./hmas_demo
 ```
 
 ### Reproducing the paper
@@ -169,6 +170,8 @@ Full definitions, the companion PCS, the five weighting schemes and every other 
 | `hmas convert SOURCE... --model NAME [--dry-run]`, `hmas validate NAME` | forecast files from xarray / zarr / netCDF / GRIB, and their check |
 | `hmas prepare era5\|static\|climatology\|reference\|cmorph\|screen-temperature\|screen-hazards\|select-dates\|fonts\|natural-earth` | inputs from public data |
 | `hmas stream\|events\|beta\|ensemble\|consensus [--inits ...] [--models ...] [--device cuda:0]` | per-forecast stages |
+| `hmas ensemble-mean [--workers N]` | the mean of M members of a stochastic model scored as a forecast of its own (registry names `<model>mean<M>`) |
+| `hmas record` | out-of-record 2 m temperatures, matched with equally anomalous points within the record |
 | `hmas maps`, `hmas genesis detect` | event-map crops; cyclone detection and tracking |
 | `hmas aggregate [STEP ...]`, `hmas composite`, `hmas attribution`, `hmas sfs`, `hmas theory` | the tables |
 | `hmas genesis score\|summary\|sensitivity [--run]` | cyclone-genesis scores |

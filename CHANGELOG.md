@@ -30,12 +30,23 @@ The analysis of the revised paper. Definitions change, so scores are not compara
 - Tests of the theory without a fitted parameter (`hmas theory`, `aggregate_b/theory_tests.json`): the kinetic energy
   of a conditional mean at every lead, exchangeability of ensemble members with the truth, the gain from averaging
   members, the calibration of the member-agreement estimate of the predictable fraction, and the conventions of the
-  SFS information term; drawn as Supplementary Fig. S20 (`supp_s20_theory_tests`). With a shorter forecast in the
+  SFS information term; drawn as Supplementary Fig. S9 (`supp_s20_theory_tests`; figure file names keep their earlier numbers). With a shorter forecast in the
   cohort, the reference ASI values use the cohort's common window. The demo's two optima reproduce the predictions
   (`examples/01_demo_end_to_end.py`, Tutorial 1).
 - What HMAS rewards (`hmas theory`, `aggregate_b/hmas_reference.json`, `figures_a/table_hmas_reference_day*.csv`): the
   score of an ideal sampler, of the conditional mean and of ERA5 itself, the ranking under alternative definitions of
   τ_d, PCS and the energy term, and robustness of two quoted correlations.
+- Ensemble means as forecasts (`hmas ensemble-mean`, `hmas.stages.ensmean`): a registry forecast named
+  `<model>mean<M>` is the mean of M members of a stochastic model, scored by the streaming, extremes and
+  tail-calibration analyses as a forecast of its own; `aggregate_b/ensemble_mean_tables.json` compares it with its
+  member and with the predicted activity and energy. Averaging changes what is estimated while the network stays
+  fixed. Drawn as `supp_s21_ensemble_means` (Supplementary Fig. S14, Table S2).
+- Out-of-record temperatures, matched (`hmas record`, `hmas.stages.record` → `events_c/`,
+  `aggregate_b/record_tables.json`): the error where ERA5 is beyond the local record against the error at equally
+  anomalous points within it, and how often each forecast itself is beyond the record. Drawn as
+  `supp_s22_record_matched` (Supplementary Fig. S17, Table S10).
+- Example 6 and Tutorial 6 run both on the demo, whose 2 m temperature records now vary in space (2 to 3.5σ) so that
+  it has points beyond the record; every other demo file is unchanged.
 - Attribution: the chance level of η² and the adjusted share, the exact p-value of the objective, each grouping
   tested with the other held fixed, and Holm-adjusted p-values (`aggregate_b/attribution.json`).
 - `checks/theory_checks_3.py` and the matching tests.

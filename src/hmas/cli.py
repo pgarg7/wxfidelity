@@ -7,12 +7,15 @@
     hmas [--config FILE] config show|check|init
     hmas stream|events|beta|ensemble|consensus [--inits ...] [--models ...] [--device cuda:0]
                                         per-forecast stages (the [stages] extra; all 30 start dates by default)
+    hmas ensemble-mean [--workers N]    the mean of M members scored as a forecast (registry names <model>mean<M>)
+    hmas record                         out-of-record temperatures matched with equally anomalous points within the record
     hmas maps                           T2M crops of the temperature cases
     hmas genesis detect [--era5-only]   cyclone nodes and tracks
     hmas aggregate [STEP ...]           tables from the per-file records (all steps by default)
     hmas composite                      HMAS tables, then Q and the RMSE-rank / HMAS-rank correlation
     hmas attribution                    objective vs architecture attribution
-    hmas theory                         tests of the theory without a fitted parameter, then the HMAS reference values
+    hmas theory                         tests of the theory without a fitted parameter, the HMAS reference values, and
+                                        the ensemble means beside their members (if the registry has any)
     hmas sfs [--day D --var V --pcs P]  SFS ceilings and Pareto front (no options: the paper's eight files)
     hmas genesis score|summary|sensitivity  (score --era5-only: ERA5's own tracks -> genesis_a/era5_reference)
     hmas tables                         every table of the paper from the per-file records, in dependency order
@@ -87,7 +90,13 @@ def _inits(cfg, a):
 def _cmd_stage(cfg, a):
     from .stages import beta, consensus, ensemble, events, stream
     kw = dict(overwrite=a.overwrite)
-    if a.cmd == "stream":
+    if a.cmd == "ensemble-mean":
+        from .stages import ensmean
+        n = ensmean.run(cfg, _inits(cfg, a), a.models, a.device, workers=a.workers, **kw)
+    elif a.cmd == "record":
+        from .stages import record
+        n = record.run(cfg, _inits(cfg, a), a.models, **kw)
+    elif a.cmd == "stream":
         n = stream.run(cfg, _inits(cfg, a), a.models, a.members, a.device, **kw)
     elif a.cmd == "events":
         n = events.run(cfg, _inits(cfg, a), a.models, a.members, a.device, **kw)
@@ -132,11 +141,12 @@ def _cmd_attribution(cfg, a):
 
 
 def _cmd_theory(cfg, a):
+    from .aggregate import ensmean_tables
     from .composite import hmas_reference
     from .pipeline import expected_nans
     from .theory_tests import theory_tests
     with expected_nans():
-        theory_tests(cfg); hmas_reference(cfg)
+        theory_tests(cfg); hmas_reference(cfg); ensmean_tables(cfg)
 
 
 def _cmd_sfs(cfg, a):
@@ -431,6 +441,11 @@ def build_parser() -> argparse.ArgumentParser:
                                 ("ensemble", "ensemble-mean skill, CRPS, spread and per-degree member agreement", False, True),
                                 ("consensus", "shared-error Gram matrices and cross-spectra per start date", False, False)):
         s = sub.add_parser(name, help=hlp); stage_args(s, mem, mod); s.set_defaults(fn=_cmd_stage)
+    s = sub.add_parser("record", help="out-of-record temperatures matched with equally anomalous points within the record (member m000)")
+    stage_args(s, members=False); s.set_defaults(fn=_cmd_stage)
+    s = sub.add_parser("ensemble-mean", help="score the mean of M members as a forecast (registry names <model>mean<M>)")
+    stage_args(s, members=False); s.add_argument("--workers", type=int, default=8, help="processes that read the members")
+    s.set_defaults(fn=_cmd_stage)
     s = sub.add_parser("maps", help="T2M crops of the temperature cases"); s.set_defaults(fn=_cmd_maps)
     s = sub.add_parser("aggregate", help="tables from the per-file records"); s.add_argument("steps", nargs="*"); s.set_defaults(fn=_cmd_aggregate)
     s = sub.add_parser("composite", help="HMAS tables, Q and the rank correlation"); s.set_defaults(fn=_cmd_composite)

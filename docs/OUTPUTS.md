@@ -10,6 +10,8 @@ atomic and finished outputs are skipped (`--overwrite` to redo).
 | `run_a/per_file/era5_{init}_m000.npz` | `hmas stream` | ERA5 spectra `spec/{var}/{Ea,Ea_anom}`, KE, balance, `ke500_climmean` |
 | `events_a/per_file/`, `events_a/tc/` | `hmas events` | temperature, wind and rain extremes statistics; first-pass cyclone tracks (JSON) |
 | `events_b/per_file/` | `hmas beta` | forecast-selected tail statistics |
+| `events_c/per_file/` | `hmas record` | out-of-record 2 m temperatures: per z_a bin, the error within and beyond the local record; how often the forecast itself is beyond it |
+| `run_a/`, `events_a/`, `events_b/` records named `{model}mean{M}_{init}_m000` | `hmas ensemble-mean` | the mean of the first M members of a stochastic model, as the records of an ordinary forecast |
 | `ensemble_a/per_group/{model}_{init}.npz` | `hmas ensemble` | ensemble statistics |
 | `consensus_a/per_init/consensus_{init}.npz` | `hmas consensus` | error Gram matrices and cross-spectra |
 | `genesis_a/tracks/` | `hmas genesis detect` | detected tracks (JSON) |
@@ -17,7 +19,7 @@ atomic and finished outputs are skipped (`--overwrite` to redo).
 | `genesis_a/era5_reference/` | `hmas genesis score --era5-only` | ERA5's own tracks scored against IBTrACS (the reference hit rate) |
 | `maps_a/crops/` | `hmas maps` | T2M crops of the six temperature cases |
 | `aggregate_a/*.json` | `hmas aggregate`, `hmas composite`, `hmas sfs` | `model_tables`, `era5_spectra`, `skill_curves_6h`, `event_tables`, `ensemble_tables`, `consensus_tables`, `skill_daily`, `case_tables`, `ke_spectra`, `per_date_tables`, `hmas_tables`, `activity_rank`, `sfs_pareto_day{3,5,10,15}_u500_{monotone,close}`; `sfs_feasibility_{model}_{var}` (`hmas sfs --ensemble`) |
-| `aggregate_b/*.json` | `hmas aggregate beta`, `hmas aggregate shared-error`, `hmas attribution`, `hmas theory` | `beta_tables`, `shared_error` (shared error as energy and each forecast's error budget), `attribution`, `theory_tests`, `hmas_reference` |
+| `aggregate_b/*.json` | `hmas aggregate beta`, `hmas aggregate shared-error`, `hmas aggregate record`, `hmas attribution`, `hmas theory` | `beta_tables`, `shared_error` (shared error as energy and each forecast's error budget), `record_tables` (the matched out-of-record comparison), `attribution`, `theory_tests`, `hmas_reference`, `ensemble_mean_tables` (each ensemble mean beside its member and the predicted values) |
 | `figures_a/table_hmas_day{3,5,15}.csv` | `hmas composite` | the HMAS tables of the supplement |
 | `figures_a/table_hmas_reference_day{3,5,15}.csv` | `hmas theory` | the reference forecasts and the ranking under alternative definitions |
 | `figures_e/` | `hmas figures` | every figure: PDF, 600-dpi PNG, TIFF and the source-data CSV; `sfs_feasibility_{model}_{var}.png` (`hmas sfs --ensemble`) |
@@ -32,6 +34,6 @@ the genesis sensitivity in that order. `hmas theory` needs an ensemble in the co
 ## Checking against stored results
 
 `hmas parity --stored DIR` compares every JSON and CSV table under `DIR` with the one in the results folder (structure
-and every number; `--rtol` for a tolerance). Rebuilt from the paper's stored per-file records, all 52 tables are
-byte-identical to those written by the paper's own analysis scripts, and the values of Supplementary Tables S6–S8 and
-S10–S12 are reproduced exactly.
+and every number; `--rtol` for a tolerance). Rebuilt from the paper's stored per-file records, every table is
+byte-identical to the one written by the paper's own analysis scripts, and the values of Supplementary Tables S1–S4, S10
+and S12–S14 are reproduced exactly.

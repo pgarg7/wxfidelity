@@ -13,6 +13,10 @@ OMEGA = 7.292115e-5
 RADIUS = 6371000.0
 
 LAT = np.linspace(90.0, -90.0, NLAT)
+# out-of-record temperatures (hmas.stages.record, hmas.aggregate.record): lower edges of the bins of the standardised
+# ERA5 anomaly z_a (the last bin is open) and the statistics kept per bin
+RECORD_ZBINS = np.arange(0.0, 8.01, 0.25)
+RECORD_STATS = ("weight", "sum_za", "sum_dz", "sum_err_K", "count")
 LON = np.arange(NLON) * 0.25
 
 # Latitude bands of the grid-point scores (both bounds inclusive, so the +/-20 degree rows belong to two bands).

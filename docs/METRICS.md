@@ -112,6 +112,23 @@ points (≥ 50 % land) of 21 fixed regions (`hmas/data/regions.json`):
   skill score at 1, 5, 11 and 21 cells and frequency bias at 50 and 100 mm; out-of-record exceedances of the local
   1990–2023 record
 
+**Out-of-record temperatures, matched** (`hmas.stages.record` → `events_c/`, `hmas.aggregate.record` →
+`aggregate_b/record_tables.json`). Where ERA5 is beyond the local record every imperfect forecast falls short,
+because those points are selected on the observed outcome. That alone says nothing about extrapolation. The test is
+a matched comparison: the error z_f − z_a at the points beyond the record against the error at points that are
+equally anomalous (the same z_a in bins of 0.25σ, the same region and lead) but within the record.
+
+| Quantity | Meaning |
+|---|---|
+| `error_record`, `error_matched` | mean z_f − z_a beyond the record, and within it with the record points' distribution of z_a |
+| `penalty` | their difference: 0 for a forecast that regresses to the mean and nothing more; negative for an additional shortfall beyond the record |
+| `forecast_record_ratio`, `hit_rate` | how often the forecast itself is beyond the record relative to ERA5, and the share of the ERA5 record area it reaches |
+| `classes`, `ai_minus_nwp` | the mean penalty of the point-estimate, distributional and all AI forecasts and of the physics-based forecast, and their difference |
+
+A physics-based forecast has no training range, so a penalty that AI forecasts share with it is not a failure to
+extrapolate. 90 % intervals are from the block jackknife over the start dates. `hmas record` reads the 2 m
+temperature of member m000 of every forecast (it needs the forecast files, not only the cohort's diagnostics).
+
 ## Shared error (`hmas.stages.consensus`, `hmas.aggregate.consensus`)
 
 From Gram matrices G_ij = ⟨e_i e_j⟩ of the daily errors (summed over dates):
@@ -140,6 +157,26 @@ of the AI forecasts (in sample and cross-validated over date blocks), an upper b
 
 Ensemble-mean RMSE for 2, 5 and 10 members, fair CRPS (Ferro 2013), spread/error ratio with the (M + 1)/M correction,
 rank-histogram flatness, and per degree the member information, member and ensemble-mean activity and P̂.
+
+**Ensemble means as forecasts** (`hmas.stages.ensmean`, `hmas.aggregate.ensmean` →
+`aggregate_b/ensemble_mean_tables.json`). A registry forecast named `<model>mean<M>` (for example `fcn3mean10`, added
+with `[[registry.add]]`, `objective = "point"`) is the mean of the members m000 … m(M−1) of the distributional model
+`<model>`. `hmas ensemble-mean` reads the members once per start date and writes the records of an ordinary forecast
+for the mean, so every table, HMAS and the report card include it. The mean of M members of a sampler estimates the
+conditional mean, the optimum of a point-estimate objective, so this changes what is estimated while the network and
+its weights stay fixed:
+
+| Quantity of the mean of M members | Prediction |
+|---|---|
+| activity R_M(ℓ) | P̂(ℓ) + (R₁(ℓ) − P̂(ℓ)) / M: the members' common signal plus 1/M of their noise (R₁: the member's own ratio) |
+| information FI, SII | unchanged (the cross-spectrum with ERA5 is linear in the forecast) |
+| kinetic energy KE_M / KE_a | KE₁/KE_a − (1 − 1/M) N/KE_a with N the kinetic energy of the member noise; for a calibrated sampler 1 − (1 − 1/M)(1 − P̄) KE′/KE_a |
+| balance, HMAS | towards the point-estimate values: a smaller divergence ratio, a lower HMAS |
+
+The table puts member m000, each mean and the predictions side by side on the same start dates. Start dates on which
+the model has fewer than M members get no mean of that size; because several table steps need every forecast on every
+start date, give such a model a results folder with only its dates. In the cohort-level tables (class means,
+attribution) a mean counts as a point-estimate forecast, so keep the experiment in a results folder of its own.
 
 ## Tropical cyclones (`hmas.stages.events`, `hmas.cyclones`)
 

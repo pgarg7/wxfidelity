@@ -6,7 +6,7 @@ pytest.importorskip("matplotlib")
 
 def test_registry_and_entry_points():
     from hmas.figures import paper
-    assert len(paper.ALL) == 29 and len(set(paper.ALL)) == 29          # 28 of the first revision plus the theory-test figure
+    assert len(paper.ALL) == 31 and len(set(paper.ALL)) == 31          # 28 of the first revision, the theory tests, ensemble means, records
     assert "supp_s20_theory_tests" in paper.ALL
     assert all(callable(getattr(paper, n)) for n in paper.ALL)
     assert callable(paper.configure) and callable(paper.setup) and callable(paper.draw)

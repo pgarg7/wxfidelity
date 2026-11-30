@@ -148,7 +148,7 @@ pytest -q                                                     # ~1 minute
 hmas demo make DEMO                                   # ~3 min, 2 GB: synthetic cohort with known answers
 hmas --config DEMO/hmas.toml run                      # ~6 min on a GPU
 hmas --config DEMO/hmas_mymodel.toml evaluate mymodel # the "new model" workflow
-python examples/01_demo_end_to_end.py DEMO            # asserts the known answers (also 02-05)
+python examples/01_demo_end_to_end.py DEMO            # asserts the known answers (also 02-06)
 hmas demo export DEMO --model mymodel --out mymodel.zarr --layout weatherbench2   # practise hmas convert on it
 ```
 
@@ -191,6 +191,20 @@ automatically.
 3. Without HMAS files, from arrays: use `hmas.sfs.predictable_fraction` and `hmas.sfs.feasibility`
    (`docs/tutorials/04_sfs_your_ensemble.md`).
 
+## Recipe E — tests that read the forecast fields
+
+Both need the forecast files (not only a cohort's diagnostics). Worked example: `examples/06_average_the_members.py`
+(docs/tutorials/06_average_the_members.md).
+
+1. **The mean of an ensemble's members as a forecast.** Add `[[registry.add]] name = "<model>mean<M>"`,
+   `objective = "point"` (the mean of members m000 … m(M−1) of the distributional model `<model>`), then run
+   `hmas ensemble-mean` and `hmas tables`. `aggregate_b/ensemble_mean_tables.json` puts the member, the mean and the
+   predicted values side by side. Use a results folder of its own: cohort-level tables count the mean as a
+   point-estimate forecast.
+2. **Beyond the record.** `hmas record`, then `hmas aggregate record`. `aggregate_b/record_tables.json` gives, per
+   forecast, the error where ERA5 is beyond the local record, the error at equally anomalous points within it, and
+   their difference (`penalty`; 0 means no additional shortfall beyond the record).
+
 ## How to tell it worked
 
 | Step | Success |
@@ -230,7 +244,7 @@ automatically.
 - **Commands:** `src/hmas/cli.py` (`hmas --help`, `hmas COMMAND --help`).
 - **Formats and outputs:** `docs/DATA.md` (input formats, conversion), `docs/OUTPUTS.md` (every output file),
   `docs/METRICS.md` (score definitions).
-- **Worked examples:** `docs/tutorials/01-05` and `examples/01-05`; they run on the demo and assert the answers.
+- **Worked examples:** `docs/tutorials/01-06` and `examples/01-06`; they run on the demo and assert the answers.
 - **Settings:** defaults in `src/hmas/data/defaults.toml`; the paper's cohort in `src/hmas/data/paper.toml`.
 - **Python API:** `hmas.load_config`, `hmas.evaluate.evaluate`, `hmas.report.collect`, `hmas.validate.validate`,
   `hmas.doctor.doctor`, `hmas.convert.convert`.
