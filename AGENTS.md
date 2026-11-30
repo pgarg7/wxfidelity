@@ -155,7 +155,10 @@ hmas demo export DEMO --model mymodel --out mymodel.zarr --layout weatherbench2 
 **Known answers at day 5:**
 - Q is about 0 for `condmean`, 0.25 for `mymodel` and 1 for `sampler`;
 - SFI rises in that order;
-- SII is about equal for all.
+- SII is about equal for all;
+- the tests of the theory (`aggregate_b/theory_tests.json`, `shared_error.json`, `hmas_reference.json`) hold: `condmean`
+  follows the kinetic-energy curve predicted for a conditional mean, `sampler` has twice its error energy (the second
+  half is member noise), and the HMAS components the theory fixes for the two optima match their scores.
 
 The demo's leads are daily; its ERA5 files match, so `convert` and `validate` accept daily leads there (and say so).
 Small cohorts (like the demo's three start dates) are fine: the uncertainty intervals shorten their resampling blocks

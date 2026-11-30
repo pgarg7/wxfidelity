@@ -34,7 +34,7 @@ on degrees 1–200.
 | ℓ_eff, effective resolution | 0.10 | last degree before R first falls below 0.5, / 300, capped at 1 (the first crossing, so spectral excess at high degree cannot inflate it); the informative resolution is the same from FI |
 | τ_d, error-doubling time | 0.10 | ln 2 / slope of a log-linear fit of global Z500 RMSE over 24–120 h (lead 0 excluded), / 48 h, capped at 1 |
 | EES, extreme-event skill | 0.15 | tail information FI_tail = 1 − α of 2 m temperature at day 5, warm and cold tails averaged (the day-5 value at every HMAS day) |
-| PCS, physical consistency | 0.15 | mean over the divergence ratio, the geostrophic residual (at the HMAS day) and the thermal-wind residual (120 h snapshot) of 1 − min(1, R_i / 2R_i,ERA5): ERA5 scores 0.5, more balanced forecasts score higher |
+| PCS, physical consistency | 0.15 | mean over the divergence ratio, the geostrophic residual (at the HMAS day) and the thermal-wind residual (the snapshot at the HMAS day: 72, 120 or 360 h) of 1 − min(1, R_i / 2R_i,ERA5): ERA5 scores 0.5, more balanced forecasts score higher |
 | ASI, autoregressive stability | 0.20 | max(0, 1 − \|γ\| T / ln 2), γ the slope of log KE(500 hPa) against lead over 6–360 h (lead 0 excluded), T the window length; with a shorter forecast in the cohort, every forecast's ASI uses the window they all reach (recorded as `asi_window_h` in `model_tables.json`) |
 
 * **Companion PCS** (closeness to ERA5): 1 − min(1, \|ln(R_i / R_i,ERA5)\|); HMAS with it is reported as HMAS_c.
@@ -44,6 +44,39 @@ on degrees 1–200.
   SFI/EES/PCS 0.10, ℓ_eff 0.05); extremes (EES 0.35, SII 0.15, ASI 0.15, SFI/τ_d/PCS 0.10, ℓ_eff 0.05); stability
   (ASI 0.35, PCS 0.20, SFI/SII/τ_d/EES 0.10, ℓ_eff 0.05). Concordance of the rankings: Kendall's W.
 * No component is renormalised: a missing component makes HMAS undefined.
+* The thermal-wind term uses the snapshot of the HMAS day (`composite.thermal_wind_at_hmas_day = true`, the paper's
+  setting); `thermal_wind_snapshot_h` (120) is used where a day has no snapshot, or at every day when the setting is
+  false.
+
+### What HMAS rewards (`hmas.composite.reference`)
+
+Every component compares a forecast, as a single realisation, with ERA5, so HMAS measures realism, not forecast value.
+`hmas theory` writes three reference forecasts to `aggregate_b/hmas_reference.json` and
+`figures_a/table_hmas_reference_day{d}.csv`:
+
+| Reference | Components fixed by the theory | HMAS at day 5 in the paper |
+|---|---|---|
+| Ideal sampler (one calibrated draw) | SFI = 1, ℓ_eff = 1, SII = SII(P̂), PCS = 0.5, ASI = ERA5's own | 0.81 (0.79–0.83) |
+| Conditional mean (the best point estimate at every lead) | SFI = SFI(P̂), SII = SII(P̂), ℓ_eff from P̂ < ½, ASI of the predicted energy curve | 0.47 (0.39–0.52) |
+| ERA5 scored as a forecast | SFI = SII = ℓ_eff = EES = 1, PCS = 0.5, ASI = its own (0.89) | 0.80–0.90 (τ_d undefined) |
+
+Components the theory does not fix (τ_d, EES, and PCS of the conditional mean) are set to the cohort median; the
+range is for the cohort's minimum and maximum. With a shorter forecast in the cohort, the two reference ASI values use
+the cohort's common window (`asi_window_h`). SFI(P̂) takes the logarithm of P̂ (clipped to [10⁻⁶, 0.999]), so the
+conditional-mean row needs a P̂ that is well estimated where it is small: with few members or start dates P̂ scatters
+around zero at unpredictable degrees and SFI(P̂) is biased low (Tutorial 1 shows this on the demo at day 15; the
+paper's values at days 5 and 10 do not depend on the clip). The same file gives the ranking under alternative
+definitions:
+
+* `no_tau_d`: τ_d dropped and the other weights renormalised (τ_d measures error growth relative to the day-1 error,
+  so it rises with that error: r = +0.86 with the day-1 Z500 RMSE in the paper);
+* `pcs_close`: the companion PCS;
+* `energy_envelope`: ASI replaced by a score that is 1 while the kinetic energy stays between the curve predicted
+  for a conditional mean and ERA5's, and falls by the largest log-departure outside it over ln 2;
+* `all`: the three together.
+
+It also gives the Fisher-z and leave-one-out versions of the SFI–PCS correlation, and the RMSE-rank / HMAS-rank
+correlation without the forecasts whose energy falls towards the regression floor (ASI below 0.5).
 
 ## Balance (`hmas.scores.balance`)
 
@@ -73,7 +106,9 @@ points (≥ 50 % land) of 21 fixed regions (`hmas/data/regions.json`):
   the observed exceedance); the binned α from 0.5σ bins of z_a between 0.75 and 3.75σ
 * β_tail = ⟨z_f z_a⟩ / ⟨z_f²⟩ on the **forecast-selected** tail z_f ≥ 2: 1 = reliable, 1 for a conditional mean, P for
   an ideal sampler
-* 10 m wind: the same on the regional ERA5 99th-percentile set; rain: daily totals against CMORPH (60° S–60° N), fractions
+* 10 m wind: the same ratios on the regional ERA5 99th-percentile set, formed from the wind speed itself (not a
+  standardised anomaly), so α is the relative shortfall of forecast speed and β_tail the ratio of observed to forecast
+  speed; rain: daily totals against CMORPH (60° S–60° N), fractions
   skill score at 1, 5, 11 and 21 cells and frequency bias at 50 and 100 mm; out-of-record exceedances of the local
   1990–2023 record
 
@@ -83,6 +118,23 @@ From Gram matrices G_ij = ⟨e_i e_j⟩ of the daily errors (summed over dates):
 ECR = ⟨\|ē\|²⟩ / (⟨\|ē\|²⟩ + M⁻¹ Σ_m ⟨\|e_m − ē\|²⟩), ICC = (M·ECR − 1)/(M − 1), and the mean pairwise uncentred error
 correlation r_ij = G_ij / √(G_ii G_jj) by pair class (point–point, point–distributional, distributional–distributional,
 AI–GFS, AI–AI and the within-model reference m000–m001); the same per degree from error cross-spectra.
+
+**Shared error as energy** (`hmas.aggregate.shared_error` → `aggregate_b/shared_error.json`). A correlation divides
+the error two forecasts share by their total error, so a member's sampling noise lowers it: two perfect conditional
+means have error correlation 1, a conditional mean and a member 1/√2, two members ½, although all three pairs share
+exactly the unpredictable error U. With e_i = (h_i − μ) + ξ_i − ε:
+
+| Quantity | Value | Estimated by |
+|---|---|---|
+| error energy of a forecast | U + \|h_i − μ\|² + \|ξ_i\|² | G_ii |
+| error shared by two models | U + ⟨h_i − μ, h_j − μ⟩ | G_ij |
+| error shared by two members of one model | U + \|h_i − μ\|² | G_ii′ |
+
+so classes are compared on covariances (`cov_<class>`, with jackknife intervals for their ratios), and each
+forecast's error energy is split (`per_forecast`) into the part shared with the other AI models (its mean G_ij with
+them), the model's own systematic error (for a stochastic model G_ii′ minus the shared part; otherwise the rest of
+G_ii) and, for members, the noise G_ii − G_ii′. `combo_bound` is the error energy of the best fixed-weight combination
+of the AI forecasts (in sample and cross-validated over date blocks), an upper bound on U.
 
 ## Ensembles (`hmas.stages.ensemble`, `hmas.aggregate.ensemble`)
 
@@ -100,12 +152,32 @@ detection, stitching and matching as in [GENESIS_PROTOCOL.md](GENESIS_PROTOCOL.m
   ln(1 − P̂(ℓ, τ)), with R_L = P̂ for a point-estimate objective and 1 for a distributional one; the Pareto front over the
   seven HMAS components and the probability of being non-dominated under perturbation.
 * Attribution (`hmas.attribution`): η² = SS_between / SS_total for the training objective (2 groups) and the architecture
-  family (4 groups) across the 13 AI models, with 20 000-permutation p-values.
+  family (4 groups) across the 13 AI models, with 20 000-permutation p-values. Also, for every diagnostic:
+  * the chance level of η², (k − 1)/(n − 1) for k groups among n models (0.08 and 0.25 in the paper), and the adjusted
+    share ε² = 1 − (1 − η²)(n − 1)/(n − k), which is zero on average when a grouping carries no information;
+  * the exact p-value of the objective from every way of choosing the distributional models (1287 in the paper);
+  * each grouping tested with the other held fixed: the additional share it explains in an additive model, with exact
+    p-values from permuting its labels within the groups of the other (36 and 10 080 arrangements in the paper);
+  * Holm-adjusted p-values over the fourteen diagnostics of the paper's attribution table.
+
+## Tests of the theory without a fitted parameter (`hmas.theory_tests`)
+
+`hmas theory` writes `aggregate_b/theory_tests.json` (it needs at least one ensemble in the cohort):
+
+| Block | Prediction | Compared with |
+|---|---|---|
+| `energy` | a conditional mean keeps KE_f/KE_a = 1 − (1 − P̄) KE′/KE_a (P̄ from member agreement, KE′ the anomaly energy) | each forecast's kinetic-energy ratio to ERA5; also the ASI of the predicted curve and of ERA5 itself |
+| `members` | a member of an ideal sampler has R = 1, FI = P̂, ρ² = P̂²; a conditional mean has ρ² = P̂ | energy-weighted band values of every forecast |
+| `averaging` | the mean of M calibrated members has √((1 + 1/M)/2) of a member's RMSE; MSE_M = A + S/M with A = S | fitted A/S and the measured ratios |
+| `p_hat` | for a calibrated ensemble member skill equals member agreement; FI²/P̂ ≤ P | skill/agreement per band, and for Z500 the unpredictable energy against the combination bound |
+| `information` | the SFS information term counting each degree once (the paper) or each of its 2ℓ + 1 orders | both, for three values of the clip |
 
 ## Uncertainty (`hmas.stats`)
 
 Moving-block bootstrap over start dates in time order (blocks of 3, 2000 resamples, seed 20261023) for means, and a
-delete-one-block jackknife for ratio statistics; all intervals are 90 %.
+delete-one-block jackknife for ratio statistics, θ̂ ± t·SE_jack with t the 0.95 quantile of Student's t on (blocks − 1)
+degrees of freedom (`hmas.stats.t95`; 1.833 for the paper's ten blocks, stored as `jackknife_quantile` in
+`model_tables.json`); all intervals are 90 %.
 
 ## Shorter forecasts
 

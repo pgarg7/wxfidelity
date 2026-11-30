@@ -1,5 +1,6 @@
 """Resampling and rank statistics."""
 import numpy as np
+import pytest
 
 from hmas.stats import block_bootstrap_indices, jackknife_ci90, kendall_w, rank, spearman
 
@@ -24,3 +25,23 @@ def test_kendall_w():
 def test_rank_and_spearman():
     assert list(rank([10, 20, 20, 5])) == [2, 3.5, 3.5, 1]
     assert spearman([1, 2, 3, 4], [10, 20, 30, 40]) == 1.0 and spearman([1, 2, 3], [3, 2, 1]) == -1.0
+
+
+def test_t95_quantile():
+    from hmas.stats import jackknife_quantile, n_blocks, t95
+    assert t95(9) == pytest.approx(1.8331129, abs=1e-6) and t95(1) == pytest.approx(6.3137515, abs=1e-6)
+    assert t95(31) == pytest.approx(1.6955188, abs=1e-6)                # first value from the series beyond the table
+    assert t95(10 ** 6) == pytest.approx(1.6448536, abs=1e-5) and t95(0) == 0.0
+    q = [t95(d) for d in range(1, 200)]
+    assert all(a > b for a, b in zip(q, q[1:]))                         # decreasing towards the normal quantile
+    assert n_blocks(30) == 10 and jackknife_quantile(30) == t95(9)      # the paper: ten blocks of three start dates
+    assert n_blocks(3) == 3 and jackknife_quantile(3) == t95(2)         # a three-date cohort: blocks of one
+
+
+def test_jackknife_interval_uses_the_t_quantile():
+    from hmas.stats import t95
+    x = np.random.default_rng(0).normal(size=30)
+    lo, hi = jackknife_ci90(lambda ix: x[ix].mean(), 30)
+    blocks = x.reshape(10, 3).mean(1)                                   # for a mean, SE_jack is the standard error of the block means
+    se = blocks.std(ddof=1) / np.sqrt(10)
+    assert (hi - lo) / 2 == pytest.approx(t95(9) * se, rel=1e-10) and (lo + hi) / 2 == pytest.approx(x.mean())

@@ -122,17 +122,20 @@ def sfs_pareto(cfg: Config, day: int = 5, var: str = "u500", pcs: str = "monoton
     front_sfi_pcs = pareto_front(X[:, [iS, iP]], names)
     res["components"] = comp; res["pcs"] = pcs; res["models"] = rows
     res["pareto_front"] = front; res["pareto_front_SFI_PCS"] = front_sfi_pcs
-    # robustness: perturb every component by its 90% interval (as 1.645 sigma); components without a stored interval
-    # (tau_d, PCS) by 0.02 (1 sigma), the size of the balance intervals
+    # robustness: perturb every component by one standard error, recovered from its 90% interval: jackknife intervals
+    # (SFI, SII, l_eff) are +/- q SE with q the t quantile stored with the table, bootstrap percentile intervals (EES,
+    # ASI) are read as +/- 1.645 SE; components without a stored interval (tau_d, PCS) get 0.02, the size of the
+    # balance intervals
     rng = np.random.default_rng(1); nrep = 2000
     halfw = []
     for m in names:
         t = T[f"{m}/m000"]; e = E[f"{m}/m000"]
         hw = lambda ci: float(np.diff(np.array(ci))[0]) / 2
+        q = t.get("jackknife_quantile", 1.645)
         # EES is the day-5 tail FI at every HMAS day, so its interval is the day-5 one
         ees = 0.5 * (hw(np.array(e["t2m_warm_all_regions_FI_ci"])[4]) + hw(np.array(e["t2m_cold_all_regions_FI_ci"])[4]))
-        hh = [hw(np.array(t[f"SFI_{var}_ci"])[:, j]) / 1.645, hw(np.array(t[f"SII_{var}_ci"])[:, j]) / 1.645,
-              hw(np.array(t[f"l_eff_{var}_ci"])[:, j]) / 1.645, 0.02, ees / 1.645, 0.02, hw(t["ASI_ci"]) / 1.645]
+        hh = [hw(np.array(t[f"SFI_{var}_ci"])[:, j]) / q, hw(np.array(t[f"SII_{var}_ci"])[:, j]) / q,
+              hw(np.array(t[f"l_eff_{var}_ci"])[:, j]) / q, 0.02, ees / 1.645, 0.02, hw(t["ASI_ci"]) / 1.645]
         halfw.append(hh)
     halfw = np.array(halfw)
     hits = {m: 0 for m in names}; hits2 = {m: 0 for m in names}

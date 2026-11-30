@@ -1,24 +1,34 @@
 """Run the analysis in dependency order: the per-forecast stages, then every table."""
 from __future__ import annotations
 
+import contextlib
+
 from .config import Config
 
-TABLE_STEPS = ("aggregate", "composite", "attribution", "sfs", "genesis")
+TABLE_STEPS = ("aggregate", "composite", "attribution", "sfs", "theory", "genesis")
+
+
+@contextlib.contextmanager
+def expected_nans():
+    """Empty slices and 0/0 give NaN for scores a cohort cannot have (one ensemble, no rain, a pair class without
+    pairs): expected, not errors, so the numerical warnings they raise are not shown."""
+    import warnings
+    import numpy as np
+    with warnings.catch_warnings(), np.errstate(invalid="ignore", divide="ignore"):
+        warnings.simplefilter("ignore", RuntimeWarning)
+        yield
 
 
 def tables(cfg: Config, skip=()) -> None:
     """Every table from the per-file records: aggregate (all steps), HMAS and Q, attribution, SFS (the paper's eight
-    files), and the genesis scores with their sensitivity settings (if there are cyclone tracks)."""
+    files), the tests of the theory without a fitted parameter with the HMAS reference values (if the cohort has an
+    ensemble), and the genesis scores with their sensitivity settings (if there are cyclone tracks)."""
     from .aggregate import STEPS
     from .attribution import attribution
     from .composite import activity_rank, hmas_tables
     from .cyclones import run_sensitivity
     from .sfs import sfs_all
-    import warnings
-    import numpy as np
-    with warnings.catch_warnings(), np.errstate(invalid="ignore", divide="ignore"):
-        # empty slices and 0/0 give NaN for scores a cohort cannot have (e.g. one ensemble, no rain): expected, not errors
-        warnings.simplefilter("ignore", RuntimeWarning)
+    with expected_nans():
         _tables(cfg, skip, STEPS, attribution, activity_rank, hmas_tables, run_sensitivity, sfs_all)
 
 
@@ -33,6 +43,10 @@ def _tables(cfg, skip, STEPS, attribution, activity_rank, hmas_tables, run_sensi
         attribution(cfg)
     if "sfs" not in skip:
         sfs_all(cfg)
+    if "theory" not in skip:
+        from .composite import hmas_reference
+        from .theory_tests import theory_tests
+        theory_tests(cfg); hmas_reference(cfg)
     if "genesis" not in skip and cfg.layout.genesis_tracks.is_dir() and cfg.paths.reference.joinpath("ibtracs.csv").exists():
         run_sensitivity(cfg)
 

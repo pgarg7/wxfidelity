@@ -490,7 +490,7 @@ CONS = {  # pair classes are not models: neutral ink, one dash pattern each, nam
     "dist-dist": dict(color="#555555", linestyle=(0, (3.2, 1.6)), linewidth=1.0, name="Distributional ↔ distributional"),
     "AI-GFS": dict(color=INK, linestyle=(0, (1, 1.3)), linewidth=1.3, name="AI ↔ GFS"),
     "AI-AI": dict(color=INK, linestyle=(0, (5, 1.2, 1, 1.2, 1, 1.2)), linewidth=1.0, name="AI ↔ AI"),
-    "within-model (m000-m001)": dict(color="#a9a8a2", linestyle="-", linewidth=2.4, name="Null: two members of one model"),
+    "within-model (m000-m001)": dict(color="#a9a8a2", linestyle="-", linewidth=2.4, name="Two members of one model"),
 }
 LINE_KW = lambda k: {kk: v for kk, v in CONS[k].items() if kk != "name"}
 
@@ -527,21 +527,71 @@ def _class_key(fig, y, labs):
     key(fig, y=y, models=[], rows=[["ref"]], extra=[("line", LINE_KW(k), CONS[k]["name"]) for k in labs])
 
 
+WITHIN = "within-model (m000-m001)"
+BUDGET = {"shared": dict(facecolor="#55544f"), "own": dict(facecolor="#a9a8a2"), "noise": dict(facecolor="#e4e3dd")}
+BUDGET_NAME = {"shared": "Shared with the other AI models", "own": "The model's own systematic error", "noise": "Member noise"}
+
+
+def _shared_energy(ax, r, days, rows, var):
+    """Shared error energy of each pair class relative to that of two members of one model (shared_error.py): the error two
+    forecasts share, in the variable's units squared, which noise does not dilute."""
+    allv = [[1.0]]
+    for lab in ("point-point", "point-dist", "dist-dist", "AI-GFS"):
+        y = np.array(r[f"rel_within_{lab}"]); ci = np.array(r[f"rel_within_{lab}_ci"]); allv += [y, ci]
+        ax.fill_between(days, ci[0], ci[1], color=CONS[lab]["color"], alpha=0.08, linewidth=0)
+        ax.plot(days, y, solid_capstyle="butt", **LINE_KW(lab))
+        for d, v, lo, hi, c in zip(days, y, ci[0], ci[1], r[f"cov_{lab}"]):
+            rows.append({"panel": "b", "variable": var, "pair_class": lab, "day": int(d), "shared_error_energy": round(float(c), 4),
+                         "relative_to_two_members": round(float(v), 4), "ci90_lo": round(float(lo), 4), "ci90_hi": round(float(hi), 4)})
+    for d, c in zip(days, r[f"cov_{WITHIN}"]):
+        rows.append({"panel": "b", "variable": var, "pair_class": WITHIN, "day": int(d), "shared_error_energy": round(float(c), 4), "relative_to_two_members": 1.0})
+    ax.axhline(1.0, zorder=1, **LINE_KW(WITHIN))
+    ax.set_ylim(*fit(allv, pad=0.06)); lead(ax, days)
+
+
+def _error_budget(ax, r, rows, var, day=5):
+    """Each forecast's error energy split into what it shares with the other AI models, the rest of its deterministic error
+    (for a stochastic model the part its two members share) and, for members, sampling noise (shared_error.py)."""
+    pf = r["per_forecast"][str(day)]; order = S.ORDER; tot = []
+    for k, m in enumerate(order):
+        b = pf[m]; parts = [("shared", b["shared_with_ai"]), ("own", b["own_systematic"] if "own_systematic" in b else b["specific"]), ("noise", b.get("member_noise", 0.0))]
+        left = 0.0
+        for name, v in parts:
+            if v > 0:
+                ax.barh([k], [v], left=left, height=0.66, edgecolor="white", linewidth=0.6, **BUDGET[name])
+            left += max(v, 0.0)
+        tot.append(left)
+        rows.append({"panel": "d", "variable": var, "model": m, "day": day, "error_energy": round(b["error_energy"], 4), "shared_with_ai_models": round(parts[0][1], 4),
+                     "own_error": round(parts[1][1], 4), "member_noise": round(parts[2][1], 4), "n_dates": b.get("n_dates", "")})
+    ax.set_yticks(range(len(order))); ax.set_yticklabels([S.NAME[m] for m in order]); ytick_id(ax, order)
+    ax.set_ylim(len(order) - 0.35, -0.6); ax.spines["left"].set_visible(False); ax.set_xlim(0, max(tot) * 1.03)
+
+
 def fig6_consensus(var="z500"):
+    """a: error correlation by pair class (as the submission); b: the same pairs measured as shared error energy, relative to
+    two members of one model; c: that ratio per spherical-harmonic degree at day 5; d: the error budget of every forecast."""
     Cc = json.load(open(A / "consensus_tables.json")); days = np.array(Cc["days"]); r = Cc[f"{var}/global"]; rows = []
-    FH = 5.4; fig = fig_in(FH)
-    ax = ax_in(fig, 0.6, 3.25, 2.95, 1.85); _classes(ax, r, days, rows, var); ax.set_ylabel("Mean pairwise error correlation")
-    P.panel(ax, "a", f"Shared error by pair class, {var.upper()}")
-    ax = ax_in(fig, 4.2, 3.25, 2.9, 1.85); X = Cc[f"xspec/{var}"]; l = np.arange(1, 201); allv = []
-    for lab in ("AI-AI", "AI-GFS", "within-model (m000-m001)"):
-        y = np.array(X[lab])[X["days"].index(5)][1:201]; allv.append(y); ax.plot(l, y, **LINE_KW(lab))
+    SE = json.load(open(A.parent / "aggregate_b" / "shared_error.json")); se = SE[f"{var}/global"]
+    FH = 5.95; fig = fig_in(FH)
+    ax = ax_in(fig, 0.6, 3.75, 2.95, 1.85); _classes(ax, r, days, rows, var); ax.set_ylabel("Mean pairwise error correlation")
+    P.panel(ax, "a", f"Error correlation by pair class, {var.upper()}")
+    ax = ax_in(fig, 4.2, 3.75, 2.9, 1.85); _shared_energy(ax, se, days, rows, var); ax.set_ylabel("Shared error ÷ two members of one model")
+    P.panel(ax, "b", "Shared error energy by pair class")
+    _class_key(fig, 3.02, ["point-point", "point-dist", "dist-dist", "AI-GFS", WITHIN])
+    ax = ax_in(fig, 0.6, 0.78, 2.95, 1.85); X = SE[f"xspec/{var}"]; t = X["days"].index(5); l = np.arange(1, 201); allv = [[1.0]]
+    wth = np.array(X[f"cov_{WITHIN}"])[t]
+    def band_ratio(c):                              # ratio of sums over degrees l/1.2 .. 1.2 l: smooth, and a ratio of means like every other score
+        return np.array([c[max(1, int(np.floor(k / 1.2))):int(np.ceil(k * 1.2)) + 1].sum() / wth[max(1, int(np.floor(k / 1.2))):int(np.ceil(k * 1.2)) + 1].sum() for k in l])
+    for lab in ("point-point", "dist-dist", "AI-GFS"):
+        y = band_ratio(np.array(X[f"cov_{lab}"])[t]); allv.append(y); ax.plot(l, y, **LINE_KW(lab))
         for k in (2, 5, 10, 20, 30, 60, 100, 150, 200):
-            rows.append({"panel": "b", "pair_class": lab, "degree": k, "error_correlation": round(float(np.array(X[lab])[X["days"].index(5)][k]), 4)})
+            rows.append({"panel": "c", "pair_class": lab, "degree": k, "shared_error_relative_to_two_members": round(float(y[k - 1]), 4)})
+    ax.axhline(1.0, zorder=1, **LINE_KW(WITHIN))
     ax.set_xscale("log"); ax.set_xlim(1, 200); ax.set_ylim(*fit(allv, pad=0.06)); ax.set_xticks([1, 10, 100]); ax.set_xticklabels(["1", "10", "100"])
-    ax.set_xlabel("Spherical-harmonic degree ℓ"); ax.set_ylabel("Error correlation per degree"); P.panel(ax, "b", "Scale-resolved, day 5")
-    _class_key(fig, 2.5, ["point-point", "point-dist", "dist-dist", "AI-AI", "AI-GFS", "within-model (m000-m001)"])
-    ax = ax_in(fig, 0.6, 0.42, 2.95, 1.75); _partners(ax, var, r, days, rows); P.panel(ax, "c", "Each forecast's error partners, day 5")
-    side_key(fig, 4.45, 0.36, 2.65, 1.85)
+    ax.set_xlabel("Spherical-harmonic degree ℓ"); ax.set_ylabel("Shared error ÷ two members of one model"); P.panel(ax, "c", "Scale-resolved, day 5")
+    ax = ax_in(fig, 4.95, 0.78, 2.15, 1.85); _error_budget(ax, se, rows, var)
+    ax.set_xlabel(f"{var.upper()} error energy ({V.VAR_UNIT[var]}²)"); P.panel(ax, "d", "Error budget, day 5", x=-0.42)
+    key(fig, models=[], rows=[["ref"]], extra=[("patch", BUDGET[k], BUDGET_NAME[k]) for k in ("shared", "own", "noise")])
     save(fig, f"main_fig6_consensus_{var}", rows)
 
 
@@ -1292,10 +1342,55 @@ def supp_s18_ke_spectra():
     save(fig, "supp_s18_ke_spectra", rows)
 
 
+# ================================================================================================ Supp. S20: tests without a fitted parameter
+PRED_KW = dict(color="#8f8e88", linewidth=2.2, solid_capstyle="butt")
+PRED_BAND = dict(facecolor="#e4e3dd")
+P1_KW = dict(color="#8f8e88", linewidth=1.6)
+P2_KW = dict(color="#8f8e88", linewidth=1.6, linestyle=(0, (3, 1.6)))
+
+
+def supp_s20_theory_tests(day=5, var="u500"):
+    """a: kinetic energy of the point-estimate forecasts against the curve predicted for a conditional mean from member
+    agreement (theory_tests.py, block 'energy'); b, c: squared anomaly correlation per degree against the two values of
+    Corollary 1, P_hat for a conditional mean and P_hat^2 for a member of an ideal sampler."""
+    TT = json.load(open(A.parent / "aggregate_b" / "theory_tests.json")); en = TT["energy"]; days = np.array(TT["days"]); rows = []
+    meta, T = V.tables(); j = meta["days"].index(day)
+    Ens = json.load(open(A / "ensemble_tables.json"))["tables"]
+    Pm = np.clip(np.median(np.stack([np.array(Ens[m][f"P_hat_{var}"])[j] for m in Ens]), 0), 0, 0.999)
+    FH = 3.6; fig = fig_in(FH); Y0 = 1.28
+    ax = ax_in(fig, 0.55, Y0, 1.85, 1.95)
+    pred = np.array(en["predicted_exact"]); lo, hi = np.array(en["predicted_exact_range"])
+    ax.fill_between(days, lo, hi, zorder=0, linewidth=0, **PRED_BAND); ax.plot(days, pred, zorder=1, **PRED_KW)
+    ser = {m: np.array(en["measured"][m]) for m in S.POINT}; lines(ax, days, ser, S.POINT, ms=2.4)
+    ax.set_ylim(*fit(list(ser.values()) + [lo, hi, [1.0]], pad=0.05)); lead(ax, days); ref_line(ax, 1.0)
+    ax.set_ylabel("500 hPa kinetic energy ÷ ERA5"); P.panel(ax, "a", "Energy of point estimates")
+    for q, d in enumerate(days):
+        rows.append({"panel": "a", "day": int(d), "predicted_conditional_mean": round(float(pred[q]), 4), "predicted_lo": round(float(lo[q]), 4),
+                     "predicted_hi": round(float(hi[q]), 4), **{m: round(float(ser[m][q]), 4) for m in S.POINT}})
+    l = np.arange(1, 201); sm = lambda y: np.convolve(np.pad(y, 2, mode="edge"), np.ones(5) / 5, mode="valid")
+    r2 = {m: sm(np.array(T[f"{m}/m000"][f"rho2_{var}"])[j][1:201]) for m in S.ORDER}
+    p1, p2 = sm(Pm[1:201]), sm(Pm[1:201] ** 2)
+    def under(ax):
+        ax.plot(l, p1, zorder=1, **P1_KW); ax.plot(l, p2, zorder=1, **P2_KW)
+    axes = pair(fig, Y0, 1.95, l, lambda m: r2[m], "Squared anomaly correlation ρ²(ℓ)", "bc", titles=("ρ², point-estimate", "ρ², distributional"),
+                xticks=None, xlim=(1, 200), xlabel="Degree ℓ", markevery=[0, 4, 19, 59, 199], ms=2.2, x0=3.05, w=1.9, gap=0.2, under=under,
+                ylim=fit(list(r2.values()) + [p1, p2], pad=0.03))
+    for ax in axes:
+        ax.set_xscale("log"); ax.set_xlim(1, 200); ax.set_xticks([1, 10, 100]); ax.set_xticklabels(["1", "10", "100"])
+    for m in S.ORDER:
+        for k in (2, 5, 10, 20, 40, 60, 100, 150, 200):
+            rows.append({"panel": "bc", "model": m, "degree": k, "rho2": round(float(np.array(T[f"{m}/m000"][f"rho2_{var}"])[j][k]), 4),
+                         "P_hat": round(float(Pm[k]), 4), "P_hat_squared": round(float(Pm[k] ** 2), 4)})
+    key(fig, extra_rows=[[("line", PRED_KW, "Predicted for a conditional mean (a)"), ("patch", PRED_BAND, "Its range over the five ensembles (a)")],
+                         [("line", P1_KW, "P̂(ℓ), conditional mean (b, c)"), ("line", P2_KW, "P̂(ℓ)², member of an ideal sampler (b, c)")]])
+    save(fig, "supp_s20_theory_tests", rows)
+
+
 ALL = ["fig1_activity_information", "fig2_ratio_information", "supp_s1_ratio_information_z500", "fig3_skill", "fig4_energy", "fig5_balance",
        "fig6_consensus", "fig7_tails", "fig8_triptych", "fig9_hmas", "supp_s2_regional_z500", "supp_s3_hmas_corr", "supp_s4_balance_leads",
        "supp_s5_consensus_t", "supp_s6_events", "supp_s7_hmas_days", "supp_s8_weights", "supp_s9_t2m", "supp_s10_t850", "supp_s11_rmse_all",
-       "supp_s12_regional_t", "supp_ceiling", "supp_tc", "supp_rain_wind", "supp_s16_maps", "supp_s17_ensembles", "supp_s18_ke_spectra", "supp_s19_consensus_dates"]
+       "supp_s12_regional_t", "supp_ceiling", "supp_tc", "supp_rain_wind", "supp_s16_maps", "supp_s17_ensembles", "supp_s18_ke_spectra", "supp_s19_consensus_dates",
+       "supp_s20_theory_tests"]
 
 # ------------------------------------------------------------------------------------------------ entry points (package)
 def configure(cfg):

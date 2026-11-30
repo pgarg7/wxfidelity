@@ -41,7 +41,8 @@ attribution_seed = 20261028
 
 [composite]
 ees_day = 5                                # EES is the day-5 tail information at every HMAS day (as in the paper)
-thermal_wind_snapshot_h = 120              # thermal-wind term of PCS from the 120 h snapshot (as in the paper)
+thermal_wind_at_hmas_day = true            # thermal-wind term of PCS from the snapshot at the HMAS day (72, 120 or 360 h; as in the paper)
+thermal_wind_snapshot_h = 120              # the snapshot used when that day has none, or at every day when the setting above is false
 
 [registry]
 file = ""                                  # optional replacement for the packaged registry (data/paper.toml)

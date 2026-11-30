@@ -17,19 +17,21 @@ atomic and finished outputs are skipped (`--overwrite` to redo).
 | `genesis_a/era5_reference/` | `hmas genesis score --era5-only` | ERA5's own tracks scored against IBTrACS (the reference hit rate) |
 | `maps_a/crops/` | `hmas maps` | T2M crops of the six temperature cases |
 | `aggregate_a/*.json` | `hmas aggregate`, `hmas composite`, `hmas sfs` | `model_tables`, `era5_spectra`, `skill_curves_6h`, `event_tables`, `ensemble_tables`, `consensus_tables`, `skill_daily`, `case_tables`, `ke_spectra`, `per_date_tables`, `hmas_tables`, `activity_rank`, `sfs_pareto_day{3,5,10,15}_u500_{monotone,close}`; `sfs_feasibility_{model}_{var}` (`hmas sfs --ensemble`) |
-| `aggregate_b/*.json` | `hmas aggregate beta`, `hmas attribution` | `beta_tables`, `attribution` |
+| `aggregate_b/*.json` | `hmas aggregate beta`, `hmas aggregate shared-error`, `hmas attribution`, `hmas theory` | `beta_tables`, `shared_error` (shared error as energy and each forecast's error budget), `attribution`, `theory_tests`, `hmas_reference` |
 | `figures_a/table_hmas_day{3,5,15}.csv` | `hmas composite` | the HMAS tables of the supplement |
+| `figures_a/table_hmas_reference_day{3,5,15}.csv` | `hmas theory` | the reference forecasts and the ranking under alternative definitions |
 | `figures_e/` | `hmas figures` | every figure: PDF, 600-dpi PNG, TIFF and the source-data CSV; `sfs_feasibility_{model}_{var}.png` (`hmas sfs --ensemble`) |
 | `reports/{model}/` | `hmas report`, `hmas evaluate` | `report.md`, `report.json` and five figures (components, spectra, skill, energy_balance, tails) |
 | `screening/` | `hmas prepare screen-* / select-dates` | screening tables and `proposed_dates.json` |
 | `logs/{stage}/errors.log` | every stage | failures (the run carries on and reports them) |
 
 Order of the steps: the stages (any order) → `hmas aggregate` → `hmas composite` → `hmas attribution` and `hmas sfs` →
-`hmas genesis sensitivity --run` → `hmas figures`. `hmas tables` runs everything from `aggregate` to the genesis
-sensitivity in that order.
+`hmas theory` → `hmas genesis sensitivity --run` → `hmas figures`. `hmas tables` runs everything from `aggregate` to
+the genesis sensitivity in that order. `hmas theory` needs an ensemble in the cohort and writes nothing otherwise.
 
 ## Checking against stored results
 
 `hmas parity --stored DIR` compares every JSON and CSV table under `DIR` with the one in the results folder (structure
-and every number; `--rtol` for a tolerance). Rebuilt from the paper's stored per-file records, all 46 tables are
-byte-identical, and the values of Supplementary Tables S6–S8 are reproduced exactly.
+and every number; `--rtol` for a tolerance). Rebuilt from the paper's stored per-file records, all 52 tables are
+byte-identical to those written by the paper's own analysis scripts, and the values of Supplementary Tables S6–S8 and
+S10–S12 are reproduced exactly.

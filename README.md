@@ -11,9 +11,13 @@ It computes, for any set of forecasts on the 0.25° grid verified against ERA5:
   and informative resolution; the activity position Q);
 * grid-point skill (RMSE, ACC, the Bonavita & Geer decomposition), **physical balance**, kinetic-energy drift;
 * **extremes** and tail calibration (temperature, wind, rain), **ensembles** (fair CRPS, spread–error, member agreement),
-  **shared error** across forecasts, **tropical-cyclone** tracking and genesis;
-* the seven-component **Holistic Model Assessment Score (HMAS)** with weight sensitivity and Kendall's W, the Spectral
-  Feasibility Score and Pareto front, and the objective-versus-architecture attribution;
+  **shared error** across forecasts (as a correlation and as energy, with each forecast's error budget),
+  **tropical-cyclone** tracking and genesis;
+* the seven-component **Holistic Model Assessment Score (HMAS)** with weight sensitivity and Kendall's W, its reference
+  values for an ideal sampler, the conditional mean and ERA5 itself, the Spectral Feasibility Score and Pareto front,
+  and the objective-versus-architecture attribution with exact and conditional tests;
+* **tests of the theory without a fitted parameter** (the kinetic energy of a conditional mean, exchangeability of
+  ensemble members, the gain from averaging members);
 * every figure of the paper.
 
 Version 1.0.0 implements the definitions of the revised paper and reproduces its results.
@@ -88,7 +92,7 @@ with known answers, `hmas demo make DIR`; about 2 GB and 10 minutes with a GPU):
 
 | Tutorial | Script | Shows |
 |---|---|---|
-| [1. The demo cohort, end to end](docs/tutorials/01_demo.md) | `01_demo_end_to_end.py` | every stage and table; Theorem 1 on data (same information, different activity) |
+| [1. The demo cohort, end to end](docs/tutorials/01_demo.md) | `01_demo_end_to_end.py` | every stage and table; Theorem 1 on data (same information, different activity); the tests of the theory on known answers |
 | [2. Evaluate a new model](docs/tutorials/02_evaluate_a_new_model.md) | `02_evaluate_new_model.py` | `[[registry.add]]` and `hmas evaluate MODEL`: a new forecast ranked against a cohort (the demo's or the paper's 14) |
 | [3. A one-model report card](docs/tutorials/03_report_card.md) | `03_report_card.py` | `hmas report MODEL`: every score of one forecast against the cohort, with figures |
 | [4. SFS from your own ensemble](docs/tutorials/04_sfs_your_ensemble.md) | `04_sfs_your_ensemble.py` | `hmas sfs --ensemble MODEL`: feasibility ceilings from one ensemble's member agreement |
@@ -166,7 +170,7 @@ Full definitions, the companion PCS, the five weighting schemes and every other 
 | `hmas prepare era5\|static\|climatology\|reference\|cmorph\|screen-temperature\|screen-hazards\|select-dates\|fonts\|natural-earth` | inputs from public data |
 | `hmas stream\|events\|beta\|ensemble\|consensus [--inits ...] [--models ...] [--device cuda:0]` | per-forecast stages |
 | `hmas maps`, `hmas genesis detect` | event-map crops; cyclone detection and tracking |
-| `hmas aggregate [STEP ...]`, `hmas composite`, `hmas attribution`, `hmas sfs` | the tables |
+| `hmas aggregate [STEP ...]`, `hmas composite`, `hmas attribution`, `hmas sfs`, `hmas theory` | the tables |
 | `hmas genesis score\|summary\|sensitivity [--run]` | cyclone-genesis scores |
 | `hmas tables` | every table, in dependency order |
 | `hmas run [--models ...]` | every per-forecast stage, then every table |

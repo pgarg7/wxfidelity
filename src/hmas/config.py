@@ -103,6 +103,7 @@ class Numerics:
 @dataclass(frozen=True)
 class Composite:
     ees_day: int = 5
+    thermal_wind_at_hmas_day: bool = True
     thermal_wind_snapshot_h: int = 120
 
 

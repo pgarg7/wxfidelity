@@ -12,8 +12,9 @@ Components (U500 anomalies and SH degrees 1..200 unless stated; date-mean spectr
   tau_d  error-doubling time from a log-linear fit of global Z500 RMSE over 24-120 h, / 48 h, capped at 1
   EES    tail information FI_tail = 1 - alpha_obs of T2M at day 5 (``ees_day``), warm and cold averaged, 21 land
          regions, trend-aware sigma; the same day-5 value at every HMAS day
-  PCS    mean over divergence and geostrophy (at the HMAS day) and thermal wind (120 h snapshot,
-         ``thermal_wind_snapshot_h``) of 1 - min(1, R_i / (2 R_i,ERA5)); ERA5 scores 0.5, more balanced scores higher.
+  PCS    mean over divergence and geostrophy (at the HMAS day) and thermal wind (the snapshot at the HMAS day: 72 h
+         for day 3, 120 h for day 5, 360 h for day 15; ``thermal_wind_snapshot_h`` where a day has no snapshot) of
+         1 - min(1, R_i / (2 R_i,ERA5)); ERA5 scores 0.5, more balanced scores higher.
          The companion PCS_close = 1 - min(1, |ln(R_i / R_i,ERA5)|) (closeness to ERA5) has its own HMAS variant.
          The hydrostatic residual is excluded (~0 for every field on these levels).
   ASI    max(0, 1 - |gamma| T / ln 2) from the 500 hPa kinetic-energy series, lead 0 excluded
@@ -65,8 +66,11 @@ def pcs_scores(ratios) -> tuple[float, float]:
     return pcs, pcs_close
 
 
-def components(model_tables: dict, event_tables: dict, day: int, ees_day: int = 5, tw_snapshot_h: int = 120) -> dict:
-    """Per prediction object, the seven components at one HMAS day."""
+def components(model_tables: dict, event_tables: dict, day: int, ees_day: int = 5, tw_snapshot_h: int = 120,
+               tw_at_day: bool = True) -> dict:
+    """Per prediction object, the seven components at one HMAS day. The thermal-wind residual is archived as snapshots
+    (72, 120 and 360 h); with ``tw_at_day`` each HMAS day uses its own snapshot, so that all three residuals of PCS are
+    measured at that lead, and ``tw_snapshot_h`` is used where the day has no snapshot."""
     days = model_tables["meta"]["days"]; T = model_tables["tables"]; j = days.index(day)
     E = event_tables["tables"]
     ev_days = event_tables["meta"]["days"]
@@ -80,7 +84,8 @@ def components(model_tables: dict, event_tables: dict, day: int, ees_day: int = 
         if e is None:
             continue
         fi_tail = 0.5 * (e["t2m_warm_all_regions_FI"][d5] + e["t2m_cold_all_regions_FI"][d5])
-        ratios = [t["bal_divergence_rel_era5"][j], t["bal_geostrophy_rel_era5"][j], t[f"bal_snap_{tw_snapshot_h}_rel_era5"][2]]
+        tw_key = f"bal_snap_{24 * day}_rel_era5" if tw_at_day and f"bal_snap_{24 * day}_rel_era5" in t else f"bal_snap_{tw_snapshot_h}_rel_era5"
+        ratios = [t["bal_divergence_rel_era5"][j], t["bal_geostrophy_rel_era5"][j], t[tw_key][2]]
         pcs, pcs_close = pcs_scores(ratios)
         rows[key] = {"model": m, "object": obj, "family": t["family"],
                      "SFI": t["SFI_u500"][j], "SII": t["SII_u500"][j], "l_eff": t["l_eff_u500"][j],
@@ -92,7 +97,8 @@ def components(model_tables: dict, event_tables: dict, day: int, ees_day: int = 
 def hmas_tables(cfg: Config) -> dict:
     A, FA = cfg.layout.aggregate_a, cfg.layout.figures_a
     MT, ET = read_json(A / "model_tables.json"), read_json(A / "event_tables.json")
-    comp = lambda day: components(MT, ET, day, cfg.composite.ees_day, cfg.composite.thermal_wind_snapshot_h)
+    comp = lambda day: components(MT, ET, day, cfg.composite.ees_day, cfg.composite.thermal_wind_snapshot_h,
+                                  cfg.composite.thermal_wind_at_hmas_day)
     out_all, log = {}, []
     for day in cfg.registry.hmas_days:
         C = comp(day)

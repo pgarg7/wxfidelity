@@ -12,6 +12,7 @@
     hmas aggregate [STEP ...]           tables from the per-file records (all steps by default)
     hmas composite                      HMAS tables, then Q and the RMSE-rank / HMAS-rank correlation
     hmas attribution                    objective vs architecture attribution
+    hmas theory                         tests of the theory without a fitted parameter, then the HMAS reference values
     hmas sfs [--day D --var V --pcs P]  SFS ceilings and Pareto front (no options: the paper's eight files)
     hmas genesis score|summary|sensitivity  (score --era5-only: ERA5's own tracks -> genesis_a/era5_reference)
     hmas tables                         every table of the paper from the per-file records, in dependency order
@@ -110,18 +111,32 @@ def _cmd_aggregate(cfg, a):
     bad = [s for s in steps if s not in STEPS]
     if bad:
         sys.exit(f"unknown step(s) {bad}; known: {', '.join(STEPS)}")
-    for s in steps:
-        STEPS[s](cfg)
+    from .pipeline import expected_nans
+    with expected_nans():
+        for s in steps:
+            STEPS[s](cfg)
 
 
 def _cmd_composite(cfg, a):
     from .composite import activity_rank, hmas_tables
-    hmas_tables(cfg); activity_rank(cfg)
+    from .pipeline import expected_nans
+    with expected_nans():
+        hmas_tables(cfg); activity_rank(cfg)
 
 
 def _cmd_attribution(cfg, a):
     from .attribution import attribution
-    attribution(cfg)
+    from .pipeline import expected_nans
+    with expected_nans():
+        attribution(cfg)
+
+
+def _cmd_theory(cfg, a):
+    from .composite import hmas_reference
+    from .pipeline import expected_nans
+    from .theory_tests import theory_tests
+    with expected_nans():
+        theory_tests(cfg); hmas_reference(cfg)
 
 
 def _cmd_sfs(cfg, a):
@@ -420,6 +435,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("aggregate", help="tables from the per-file records"); s.add_argument("steps", nargs="*"); s.set_defaults(fn=_cmd_aggregate)
     s = sub.add_parser("composite", help="HMAS tables, Q and the rank correlation"); s.set_defaults(fn=_cmd_composite)
     s = sub.add_parser("attribution", help="objective vs architecture attribution"); s.set_defaults(fn=_cmd_attribution)
+    s = sub.add_parser("theory", help="parameter-free tests of the theory and the HMAS reference values"); s.set_defaults(fn=_cmd_theory)
     s = sub.add_parser("sfs", help="SFS ceilings and Pareto front")
     s.add_argument("--day", type=int); s.add_argument("--var", default="u500"); s.add_argument("--pcs", default="monotone", choices=["monotone", "close"])
     s.add_argument("--ensemble", metavar="MODEL", help="feasibility ceilings from this ensemble's own member agreement")

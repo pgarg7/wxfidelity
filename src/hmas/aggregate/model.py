@@ -21,7 +21,7 @@ from ..config import Config
 from ..constants import RADIUS
 from ..io.results import write_text
 from ..scores.spectral import fit_position_sigma, info_scores
-from ..stats.resampling import block_bootstrap_indices, ci90, jackknife_ci90
+from ..stats.resampling import block_bootstrap_indices, ci90, jackknife_ci90, jackknife_quantile, n_blocks
 from ._common import day_index, files, inits, load
 
 
@@ -73,7 +73,8 @@ def model_tables(cfg: Config) -> dict:
             boot = boot_ix(len(dates))     # bootstrap over this object's own dates, in time order
             key = f"{m}/{obj}"
             t = {"model": m, "family": FAMILY[m], "object": obj, "n_dates": len(recs), "dates": dates,
-                 "n_members": int(recs[0].get("n_members", 1)) if obj == "pooled" else 1}
+                 "n_members": int(recs[0].get("n_members", 1)) if obj == "pooled" else 1,
+                 "jackknife_quantile": jackknife_quantile(len(recs), BLOCK)}      # multiplier of SE_jack in every jackknife interval below
             # RMSE and ACC by day and region; per-date stacks for the bootstrap
             for v in ["z500", "t850", "t2m", "u500", "msl", "u10m"]:
                 for rg in ["global", "nhx", "tropics", "shx"]:
@@ -155,7 +156,8 @@ def model_tables(cfg: Config) -> dict:
                    "KE": np.stack([era[i]["ke500"][di] for i in I]).mean(0).tolist(),
                    "KE_climmean": np.stack([era[i]["ke500_climmean"][di] for i in I]).mean(0).tolist(),
                    **{f"bal_snap_{h}": np.stack([era[i][f"balance_snap/{h}"] for i in I]).mean(0).tolist() for h in (72, 120, 360)}}
-    meta = {"inits": I, "days": DAYS, "nboot": NBOOT, "block": BLOCK, "models": MODELS, "family": FAMILY}
+    meta = {"inits": I, "days": DAYS, "nboot": NBOOT, "block": BLOCK, "models": MODELS, "family": FAMILY,
+            "jackknife_blocks": n_blocks(n, BLOCK), "jackknife_quantile": jackknife_quantile(n, BLOCK)}
     if last < len(L) - 1:                        # recorded only when a shorter forecast set a common ASI window
         meta["asi_window_h"] = [float(L[1]), float(L[last])]
     out = {"meta": meta, "tables": tab}

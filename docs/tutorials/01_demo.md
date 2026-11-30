@@ -55,6 +55,41 @@ These rows show the paper's main point in miniature:
 Every HMAS component then follows. For example, the conditional mean loses kinetic energy with lead, so its
 autoregressive stability (ASI) is low, and it is over-balanced.
 
+## The theory, tested on known answers
+
+`hmas run` also writes the tests of the theory that use no fitted parameter (`aggregate_b/theory_tests.json`,
+`shared_error.json` and `hmas_reference.json`; definitions in [docs/METRICS.md](../METRICS.md)). On real forecasts
+they compare a model with what an optimum of its objective would do. On the demo the forecasts *are* the optima, so
+the predictions should hold, and the example asserts that they do:
+
+```
+Kinetic energy / ERA5 at days 1, 3, 5, 7, 10, 15
+  predicted for a conditional mean: 0.851 0.798 0.715 0.655 0.566 0.476
+  condmean, measured:               0.854 0.800 0.714 0.668 0.591 0.470
+Squared correlation, day 5, degrees 21-60: condmean 0.785 (theory: P_hat = 0.776), sampler 0.633 (theory: P_hat^2 = 0.623)
+Z500 error energy, day 5: condmean 20.0 = shared 19.9 + own 0.0; sampler 38.6 = shared 19.9 + own systematic -0.2 + member noise 18.9
+HMAS components fixed by the theory, conditional mean (theory / condmean): SFI 0.64 / 0.65, SII 0.71 / 0.71, l_eff 0.20 / 0.21, ASI 0.06 / 0.10
+HMAS components fixed by the theory, ideal sampler (theory / sampler): SFI 1.00 / 0.99, SII 0.71 / 0.71, l_eff 1.00 / 1.00, PCS 0.50 / 0.50, ASI 0.86 / 0.86
+```
+
+- **Energy.** The conditional mean loses exactly the unpredictable part of the anomaly kinetic energy, at every lead.
+  Falling energy is what a point-estimate objective trained to the lead asks for, not an instability.
+- **Correlation.** The conditional mean's squared correlation with the truth is P̂; a member of the sampler has P̂²,
+  because it adds its own draw of the unpredictable part.
+- **Shared error.** Both forecasts share the same error with every other forecast: the unpredictable part of the
+  truth. The sampler's member has twice the error energy, the second half being its own noise. Its error
+  *correlations* are therefore lower although it shares exactly as much, which is why `shared_error.json` reports
+  covariances.
+- **What HMAS rewards.** The components that the theory fixes for an ideal sampler and for the conditional mean are
+  the ones the demo's `sampler` and `condmean` score, so HMAS places a perfect sampler first and the best possible
+  point estimate last: it measures realism, not forecast value.
+
+The components are compared at day 5. At day 15 only a few per cent of the energy at most degrees is predictable,
+which two members on three start dates cannot estimate: P̂ scatters around zero there, and because SFI takes the
+logarithm of P̂, the conditional mean's reference SFI falls to 0 while `condmean` scores 0.32. A reference value needs
+a P̂ that is well estimated where it is small; the paper's comes from five ensembles on 30 start dates, and its values
+at days 5 and 10 do not change when the lower clip of P̂ is varied between 10⁻⁶ and 10⁻³.
+
 ## With real data
 
 Replace the demo's settings with your own `hmas.toml` ([examples/hmas.example.toml](../../examples/hmas.example.toml)):

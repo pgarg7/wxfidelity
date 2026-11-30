@@ -9,7 +9,7 @@ def test_defaults_reproduce_the_paper(monkeypatch, tmp_path):
     c = load_config()
     assert c.numerics.is_paper_default
     assert c.numerics.thermal_wind_temperature == "T" and c.numerics.sht_dtype == "float32"
-    assert c.composite.ees_day == 5 and c.composite.thermal_wind_snapshot_h == 120
+    assert c.composite.ees_day == 5 and c.composite.thermal_wind_snapshot_h == 120 and c.composite.thermal_wind_at_hmas_day is True
     assert c.sources == ("defaults",)
 
 

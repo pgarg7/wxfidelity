@@ -14,10 +14,31 @@ The analysis of the revised paper. Definitions change, so scores are not compara
   a conditional-RMSE ratio; PCS uses balance residuals relative to ERA5 (geostrophy, divergence, thermal wind) instead of
   correlations; ASI excludes lead 0. A missing component makes HMAS undefined (no renormalisation).
 - Area weights are exact cell areas; uncertainty uses a moving-block bootstrap and a block jackknife over start dates.
+  Jackknife intervals use the Student-t quantile for (blocks − 1) degrees of freedom (1.833 for ten blocks) instead of
+  the normal 1.645, which made them 11 % too narrow; point values are unchanged.
 - The Error Consensus Ratio is computed from error Gram matrices with the ICC and pair-class error correlations, also per
   degree.
+- The thermal-wind term of PCS uses the snapshot of the HMAS day (72, 120 or 360 h) instead of the 120 h snapshot at
+  every day, so the day-3 and day-15 PCS and HMAS change (day 5 does not). `composite.thermal_wind_at_hmas_day = false`
+  restores the earlier behaviour.
 
 ### Added
+- Shared error as energy (`hmas aggregate shared-error`, `aggregate_b/shared_error.json`): the error two forecasts
+  share as a covariance by pair class, which sampling noise does not dilute as it does a correlation; each forecast's
+  error budget (shared with the other AI models, the model's own systematic error, member noise); an upper bound on
+  the unpredictable error from the best combination of the forecasts. Main-text Fig. 6 shows it.
+- Tests of the theory without a fitted parameter (`hmas theory`, `aggregate_b/theory_tests.json`): the kinetic energy
+  of a conditional mean at every lead, exchangeability of ensemble members with the truth, the gain from averaging
+  members, the calibration of the member-agreement estimate of the predictable fraction, and the conventions of the
+  SFS information term; drawn as Supplementary Fig. S20 (`supp_s20_theory_tests`). With a shorter forecast in the
+  cohort, the reference ASI values use the cohort's common window. The demo's two optima reproduce the predictions
+  (`examples/01_demo_end_to_end.py`, Tutorial 1).
+- What HMAS rewards (`hmas theory`, `aggregate_b/hmas_reference.json`, `figures_a/table_hmas_reference_day*.csv`): the
+  score of an ideal sampler, of the conditional mean and of ERA5 itself, the ranking under alternative definitions of
+  τ_d, PCS and the energy term, and robustness of two quoted correlations.
+- Attribution: the chance level of η² and the adjusted share, the exact p-value of the objective, each grouping
+  tested with the other held fixed, and Holm-adjusted p-values (`aggregate_b/attribution.json`).
+- `checks/theory_checks_3.py` and the matching tests.
 - Per-forecast stages with a CLI (`hmas stream|events|beta|ensemble|consensus|maps`, `hmas genesis detect`), forecasts
   from a local folder or remote storage, ERA5 and reference paths in one settings file (`hmas.toml`).
 - Extremes and forecast-selected tail calibration, wind and rain (CMORPH) extremes, ensembles (fair CRPS, spread–error,
