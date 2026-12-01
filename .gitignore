@@ -7,9 +7,9 @@ dist/
 .ipynb_checkpoints/
 .tmp/
 # user settings and local outputs: never commit data or results
-hmas.toml
-hmas_results/
-hmas_data/
+wxfidelity.toml
+wxfidelity_results/
+wxfidelity_data/
 results/
 *.npz
 *.nc

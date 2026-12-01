@@ -2,7 +2,7 @@
 
     python examples/05_shorter_forecasts.py [DIR]        # run 01 and 02 first (same DIR); ~2 minutes with a GPU
 
-Many AI models run 7 or 10 days. HMAS scores such a forecast at every day it reaches:
+Many AI models run 7 or 10 days. wxfidelity scores such a forecast at every day it reaches:
 
 - **Later days** are "not available" and have no rank.
 - **HMAS** needs at least 120 h, because of the 24-120 h error-doubling fit, the day-5 extremes and the 120 h
@@ -19,10 +19,10 @@ Many AI models run 7 or 10 days. HMAS scores such a forecast at every day it rea
 The run uses a results folder of its own (DIR/shorter): the common ASI window changes the whole cohort's ASI, so it
 must not overwrite the demo's results. The command-line steps are:
 
-    hmas demo export DIR --model mymodel --out DIR/shorter/shortmodel.zarr --max-lead 240
-    hmas --config DIR/shorter/hmas.toml convert DIR/shorter/shortmodel.zarr --model shortmodel
-    hmas --config DIR/shorter/hmas.toml validate shortmodel
-    hmas --config DIR/shorter/hmas.toml evaluate shortmodel
+    wxfidelity demo export DIR --model mymodel --out DIR/shorter/shortmodel.zarr --max-lead 240
+    wxfidelity --config DIR/shorter/wxfidelity.toml convert DIR/shorter/shortmodel.zarr --model shortmodel
+    wxfidelity --config DIR/shorter/wxfidelity.toml validate shortmodel
+    wxfidelity --config DIR/shorter/wxfidelity.toml evaluate shortmodel
 """
 import shutil
 import sys
@@ -30,14 +30,14 @@ from pathlib import Path
 
 import numpy as np
 
-from hmas import demo, load_config
-from hmas.convert import convert, open_sources
-from hmas.evaluate import evaluate
-from hmas.io.results import read_json
-from hmas.report import collect
-from hmas.validate import validate
+from wxfidelity import demo, load_config
+from wxfidelity.convert import convert, open_sources
+from wxfidelity.evaluate import evaluate
+from wxfidelity.io.results import read_json
+from wxfidelity.report import collect
+from wxfidelity.validate import validate
 
-root = Path(sys.argv[1] if len(sys.argv) > 1 else "hmas_demo").resolve()
+root = Path(sys.argv[1] if len(sys.argv) > 1 else "wxfidelity_demo").resolve()
 work = root / "shorter"
 if not (root / "results" / "run_a" / "per_file").is_dir() or not list((root / "results" / "run_a" / "per_file").glob("mymodel_*")):
     sys.exit(f"run examples/01_demo_end_to_end.py and 02_evaluate_new_model.py on {root} first")
@@ -45,7 +45,7 @@ if not (root / "results" / "run_a" / "per_file").is_dir() or not list((root / "r
 # 1. settings of the shorter-forecast cohort: the demo's inputs and forecasts, its own results folder, and the 10-day
 #    copy's files in a folder of its own (a per-model forecast location)
 work.mkdir(exist_ok=True)
-(work / "hmas.toml").write_text(f"""# examples/05_shorter_forecasts.py: the demo cohort plus mymodel (15 days) and shortmodel (10 days)
+(work / "wxfidelity.toml").write_text(f"""# examples/05_shorter_forecasts.py: the demo cohort plus mymodel (15 days) and shortmodel (10 days)
 [paths]
 results = "{work / 'results'}"
 reference = "{root / 'ref'}"
@@ -56,7 +56,7 @@ url = "{root / 'forecasts'}"
 overrides = {{shortmodel = {{url = "{work / 'forecasts'}"}}}}
 
 [numerics]
-device = "{load_config(root / 'hmas.toml').numerics.device}"
+device = "{load_config(root / 'wxfidelity.toml').numerics.device}"
 bootstrap_resamples = 400
 
 [registry]
@@ -78,13 +78,13 @@ architecture = "transformer"
 color = "#c2410c"
 marker = "s"
 """)
-cfg = load_config(work / "hmas.toml")
+cfg = load_config(work / "wxfidelity.toml")
 
 # 2. the cohort's per-forecast records: reuse the demo's (the stand-in for downloaded diagnostics); the tables are rebuilt
 if not (work / "results" / "run_a").exists():
     shutil.copytree(root / "results", work / "results", ignore=shutil.ignore_patterns("reports", "aggregate_a", "aggregate_b"))
 
-# 3. the model output: mymodel cut at 240 h, as an Earth2Studio-style zarr store, converted to HMAS files
+# 3. the model output: mymodel cut at 240 h, as an Earth2Studio-style zarr store, converted to wxfidelity files
 store = work / "shortmodel.zarr"
 if not store.exists():
     demo.export_zarr(root, "mymodel", store, layout="earth2studio", max_lead=240)

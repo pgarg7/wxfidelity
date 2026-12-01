@@ -1,4 +1,4 @@
-> In this package: `hmas prepare screen-temperature`, `hmas prepare screen-hazards` and `hmas prepare select-dates` (`hmas.prepare`); the trend-aware reference is `hmas prepare reference`. The resulting 30 start dates are the `[cohort] inits` of `hmas/data/paper.toml`.
+> In this package: `wxfidelity prepare screen-temperature`, `wxfidelity prepare screen-hazards` and `wxfidelity prepare select-dates` (`wxfidelity.prepare`); the trend-aware reference is `wxfidelity prepare reference`. The resulting 30 start dates are the `[cohort] inits` of `wxfidelity/data/paper.toml`.
 
 # Out-of-sample date selection protocol (v1)
 

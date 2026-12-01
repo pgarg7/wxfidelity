@@ -1,7 +1,7 @@
 # Tutorial 5 — forecasts shorter than 15 days
 
-Many AI weather models run 7 or 10 days. HMAS scores such a forecast at every day it reaches and compares it fairly
-with 15-day forecasts. Script: [examples/05_shorter_forecasts.py](../../examples/05_shorter_forecasts.py) (after
+Many AI weather models run 7 or 10 days. wxfidelity scores such a forecast at every day it reaches and compares it
+fairly with 15-day forecasts. Script: [examples/05_shorter_forecasts.py](../../examples/05_shorter_forecasts.py) (after
 Tutorials 1 and 2, on the same demo folder; about 5 minutes with a GPU).
 
 ## What changes for a shorter forecast
@@ -23,13 +23,14 @@ forecasts").
 `shortmodel` is the demo's `mymodel` cut at 240 h, so its answers are known in advance. The command-line steps are:
 
 ```bash
-hmas demo export hmas_demo --model mymodel --out hmas_demo/shorter/shortmodel.zarr --max-lead 240
-hmas --config hmas_demo/shorter/hmas.toml convert hmas_demo/shorter/shortmodel.zarr --model shortmodel
-hmas --config hmas_demo/shorter/hmas.toml validate shortmodel
-hmas --config hmas_demo/shorter/hmas.toml evaluate shortmodel
+wxfidelity demo export wxfidelity_demo --model mymodel --out wxfidelity_demo/shorter/shortmodel.zarr --max-lead 240
+wxfidelity --config wxfidelity_demo/shorter/wxfidelity.toml convert wxfidelity_demo/shorter/shortmodel.zarr \
+           --model shortmodel
+wxfidelity --config wxfidelity_demo/shorter/wxfidelity.toml validate shortmodel
+wxfidelity --config wxfidelity_demo/shorter/wxfidelity.toml evaluate shortmodel
 ```
 
-The example writes `hmas_demo/shorter/hmas.toml` itself:
+The example writes `wxfidelity_demo/shorter/wxfidelity.toml` itself:
 
 - **Cohort:** the demo cohort plus `mymodel` (15 days) and `shortmodel`.
 - **Forecast location:** `shortmodel`'s files go to their own folder (a per-model forecast location,
@@ -74,9 +75,9 @@ so it differs from a 6-360 h ASI.
 
 ## With your own model
 
-- **Convert:** convert the model's output as in Tutorial 2. A 7- or 10-day run is accepted; `hmas convert` and
-  `hmas validate` warn about what it cannot have.
-- **Against the paper's 30 start dates:** the ERA5 files from `hmas prepare era5` are 6-hourly to 360 h, so the model
-  must write 0, 6, 12, ... h up to its last lead.
+- **Convert:** convert the model's output as in Tutorial 2. A 7- or 10-day run is accepted; `wxfidelity convert` and
+  `wxfidelity validate` warn about what it cannot have.
+- **Against the paper's 30 start dates:** the ERA5 files from `wxfidelity prepare era5` are 6-hourly to 360 h, so the
+  model must write 0, 6, 12, ... h up to its last lead.
 - **Comparing with the paper:** a shorter forecast changes the cohort's ASI (and so every HMAS) from the paper's
   published values. Report it as "HMAS with ASI over 6–N h".

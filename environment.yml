@@ -1,6 +1,6 @@
 # The software versions of the paper. The CUDA 13.0 build of PyTorch is used for GPUs; on a CPU-only machine replace
 # the index URL with https://download.pytorch.org/whl/cpu.
-name: hmas
+name: wxfidelity
 channels:
   - conda-forge
 dependencies:
@@ -16,9 +16,9 @@ dependencies:
       - pillow
       - requests==2.34.2
       - numcodecs==0.15.1
-      - zarr==3.1.6                   # hmas convert (reads zarr format 2 and 3)
+      - zarr==3.1.6                   # wxfidelity convert (reads zarr format 2 and 3)
       - scipy==1.17.1
-      - xarray==2026.9.0              # hmas convert
+      - xarray==2026.9.0              # wxfidelity convert
       - cfgrib==0.9.15.1
       - eccodes==2.50.1
       - pytest

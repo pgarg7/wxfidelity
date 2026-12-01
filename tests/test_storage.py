@@ -1,8 +1,8 @@
 """Finding forecast files: member discovery, per-model locations, in-memory forecasts."""
 import numpy as np
 
-from hmas.config import config_from_dict
-from hmas.io.storage import ArrayForecastStore, ForecastFields, LocalForecastStore, open_store
+from wxfidelity.config import config_from_dict
+from wxfidelity.io.storage import ArrayForecastStore, ForecastFields, LocalForecastStore, open_store
 
 
 def test_local_store_lists_members_and_overrides(tmp_path):

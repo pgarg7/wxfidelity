@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from hmas.stats import block_bootstrap_indices, jackknife_ci90, kendall_w, rank, spearman
+from wxfidelity.stats import block_bootstrap_indices, jackknife_ci90, kendall_w, rank, spearman
 
 
 def test_block_bootstrap_is_deterministic_and_blocked():
@@ -28,7 +28,7 @@ def test_rank_and_spearman():
 
 
 def test_t95_quantile():
-    from hmas.stats import jackknife_quantile, n_blocks, t95
+    from wxfidelity.stats import jackknife_quantile, n_blocks, t95
     assert t95(9) == pytest.approx(1.8331129, abs=1e-6) and t95(1) == pytest.approx(6.3137515, abs=1e-6)
     assert t95(31) == pytest.approx(1.6955188, abs=1e-6)                # first value from the series beyond the table
     assert t95(10 ** 6) == pytest.approx(1.6448536, abs=1e-5) and t95(0) == 0.0
@@ -39,7 +39,7 @@ def test_t95_quantile():
 
 
 def test_jackknife_interval_uses_the_t_quantile():
-    from hmas.stats import t95
+    from wxfidelity.stats import t95
     x = np.random.default_rng(0).normal(size=30)
     lo, hi = jackknife_ci90(lambda ix: x[ix].mean(), 30)
     blocks = x.reshape(10, 3).mean(1)                                   # for a mean, SE_jack is the standard error of the block means
@@ -48,7 +48,7 @@ def test_jackknife_interval_uses_the_t_quantile():
 
 
 def test_interval_of_a_mean_is_the_t_interval_of_the_block_means():
-    from hmas.stats import mean_ci90, t95
+    from wxfidelity.stats import mean_ci90, t95
     rng = np.random.default_rng(3); x = rng.normal(0, 1, (30, 4))
     lo, hi = mean_ci90(x)
     blocks = x.reshape(10, 3, 4).mean(1); se = blocks.std(0, ddof=1) / np.sqrt(10)
@@ -60,7 +60,7 @@ def test_interval_of_a_mean_is_the_t_interval_of_the_block_means():
 
 def test_block_jackknife_covers_a_mean_better_than_the_percentile_block_bootstrap():
     """Ten blocks of three dates: the nominal 90% percentile block bootstrap covers about 85%, the jackknife about 90%."""
-    from hmas.stats import mean_ci90
+    from wxfidelity.stats import mean_ci90
     rng = np.random.default_rng(8); hit_j = hit_b = 0; reps = 600
     for _ in range(reps):
         y = rng.standard_normal(30)

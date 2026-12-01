@@ -4,10 +4,10 @@ import datetime as dt
 import numpy as np
 import pytest
 
-from hmas.aggregate.ensmean import predicted_activity
-from hmas.aggregate.record import OUT_STATS, matched
-from hmas.io.storage import ForecastFields
-from hmas.registry import load_registry
+from wxfidelity.aggregate.ensmean import predicted_activity
+from wxfidelity.aggregate.record import OUT_STATS, matched
+from wxfidelity.io.storage import ForecastFields
+from wxfidelity.registry import load_registry
 
 K = {q: i for i, q in enumerate(OUT_STATS)}
 
@@ -30,7 +30,7 @@ def _member(value, leads=(0, 24, 48), nlat=5, nlon=8):
 
 def test_member_means_average_fields_and_snapshots_and_stop_reading():
     pytest.importorskip("torch")
-    from hmas.stages.ensmean import member_means
+    from wxfidelity.stages.ensmean import member_means
     read = []
 
     def members():
@@ -65,7 +65,7 @@ def test_mean_of_members_of_an_ideal_sampler_has_the_predicted_activity_and_the_
 # ------------------------------------------------------------------ out-of-record temperatures, matched
 def test_zbin_statistics_split_the_points_by_record_and_bin():
     pytest.importorskip("torch")
-    from hmas.stages.record import NB, ZBINS, zbin_stats
+    from wxfidelity.stages.record import NB, ZBINS, zbin_stats
     rng = np.random.default_rng(5); shape = (40, 50)
     a = rng.normal(0, 2, shape); f = 0.6 * a + rng.normal(0, 0.5, shape); err = 3.0 * (f - a); w = rng.uniform(0.5, 1.5, shape)
     mask = rng.random(shape) < 0.8; rec = a > 3.0
@@ -115,8 +115,8 @@ def test_matching_within_regions_removes_a_difference_between_regions():
 
 def test_record_statistics_of_one_forecast():
     pytest.importorskip("torch")
-    from hmas.constants import NLAT, NLON
-    from hmas.stages.record import record_stats
+    from wxfidelity.constants import NLAT, NLON
+    from wxfidelity.stages.record import record_stats
 
     rng = np.random.default_rng(2)
     record = rng.uniform(4.0, 8.0, (NLAT, NLON))                           # the local record lies 2 to 4 sigma from the mean
@@ -146,11 +146,11 @@ def test_record_tables_pool_the_dates_and_compare_ai_with_the_physics_based_fore
     record, the physics-based one has 0.2 sigma, and the forecast-record frequency is the ratio of the pooled areas."""
     import json
 
-    from hmas.aggregate.record import record_tables
-    from hmas.config import config_from_dict
-    from hmas.constants import RECORD_ZBINS
-    from hmas.io.results import save_npz
-    from hmas.pipeline import expected_nans
+    from wxfidelity.aggregate.record import record_tables
+    from wxfidelity.config import config_from_dict
+    from wxfidelity.constants import RECORD_ZBINS
+    from wxfidelity.io.results import save_npz
+    from wxfidelity.pipeline import expected_nans
     cfg = config_from_dict({"paths": {"results": str(tmp_path)}}); C = cfg.layout.events_c_files
     nb = len(RECORD_ZBINS); z = RECORD_ZBINS + 0.125; rng = np.random.default_rng(4)
     inits = [f"2024{m:02d}15T000000Z" for m in range(1, 7)]
@@ -185,8 +185,8 @@ def test_record_statistics_for_the_records_of_other_periods():
     """With record files of other periods in the reference folder the stage writes the same statistics per period, the
     first of which here is the reference record; a cell in two regions is counted in the first."""
     pytest.importorskip("torch")
-    from hmas.constants import NLAT, NLON
-    from hmas.stages.record import record_stats
+    from wxfidelity.constants import NLAT, NLON
+    from wxfidelity.stages.record import record_stats
 
     rng = np.random.default_rng(6); record = rng.uniform(4.0, 8.0, (NLAT, NLON))
 
@@ -212,7 +212,7 @@ def test_record_statistics_for_the_records_of_other_periods():
 
 
 def test_points_between_two_records_and_the_exact_test():
-    from hmas.aggregate.record import between, exact_two_group_test
+    from wxfidelity.aggregate.record import between, exact_two_group_test
     nb = 33; z = 0.125 + 0.25 * np.arange(nb)
     early = np.stack([_bins(np.where(z < 5, 100.0, 0), z, -0.3 * z), _bins(np.where(z > 2, 10.0, 0), z, -0.5 * z)])     # beyond the early record
     late = np.stack([_bins(np.where(z < 5, 104.0, 0), z, -0.3 * z), _bins(np.where(z > 2, 6.0, 0), z, -0.4 * z)])      # of which 6 are beyond the late one too
@@ -228,12 +228,12 @@ def test_record_tables_for_training_periods_and_recent_records(tmp_path):
     """Known answers: beyond the record of its own training period every AI model has no additional shortfall, the
     physics-based forecast has 0.2 sigma at the same records, and at the records set in the years between the model
     trained early has 0.15 sigma more than the model trained late."""
-    from hmas.aggregate.record import record_tables
-    from hmas.config import config_from_dict
-    from hmas.constants import RECORD_ZBINS
-    from hmas.io.results import save_npz
-    from hmas.pipeline import expected_nans
-    from hmas.registry import load_registry
+    from wxfidelity.aggregate.record import record_tables
+    from wxfidelity.config import config_from_dict
+    from wxfidelity.constants import RECORD_ZBINS
+    from wxfidelity.io.results import save_npz
+    from wxfidelity.pipeline import expected_nans
+    from wxfidelity.registry import load_registry
     reg = tmp_path / "registry.toml"
     reg.write_text('''[cohort]
 days = [1, 3, 5]

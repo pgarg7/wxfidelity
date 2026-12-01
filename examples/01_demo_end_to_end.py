@@ -1,34 +1,34 @@
 """Make the demo cohort, run every stage and table on it, and check what the theory predicts.
 
-    python examples/01_demo_end_to_end.py [DIR]          # default ./hmas_demo; about 2 GB, ~10 minutes with a GPU
+    python examples/01_demo_end_to_end.py [DIR]          # default ./wxfidelity_demo; about 2 GB, ~10 minutes with a GPU
 
-The demo (hmas.demo) is synthetic but complete: three start dates of forecasts and ERA5 on the 0.25 degree grid, built
-so that the answers are known in advance. ``condmean`` forecasts only the predictable part of the truth (a conditional
-mean), ``sampler`` adds a fresh draw of the unpredictable part (an ideal two-member ensemble), and ``gfs`` adds 80 % of
-one. Theorem 1 of the paper then says: the conditional mean is too smooth (activity R = P, so low SFI) but exactly as
-informative as the sampler (FI = P for both, so equal SII); Q is 0 for the conditional mean and 1 for the sampler; and
-the sampler's member agreement P_hat recovers the predictable fraction P that built the demo. The tests of the theory
-that use no fitted parameter (``hmas theory``) are then checked against the same known answers: the conditional mean
-loses exactly the unpredictable part of the anomaly kinetic energy, its squared correlation is P and a member's is P^2,
-every pair of forecasts shares the same (unpredictable) error while a member adds as much noise again, and the HMAS
-components that the theory fixes for the two optima are the ones the demo's two optima score.
+The demo (wxfidelity.demo) is synthetic but complete: three start dates of forecasts and ERA5 on the 0.25 degree grid,
+built so that the answers are known in advance. ``condmean`` forecasts only the predictable part of the truth (a
+conditional mean), ``sampler`` adds a fresh draw of the unpredictable part (an ideal two-member ensemble), and ``gfs``
+adds 80 % of one. Theorem 1 of the paper then says: the conditional mean is too smooth (activity R = P, so low SFI) but
+exactly as informative as the sampler (FI = P for both, so equal SII); Q is 0 for the conditional mean and 1 for the
+sampler; and the sampler's member agreement P_hat recovers the predictable fraction P that built the demo. The tests of
+the theory that use no fitted parameter (``wxfidelity theory``) are then checked against the same known answers: the
+conditional mean loses exactly the unpredictable part of the anomaly kinetic energy, its squared correlation is P and a
+member's is P^2, every pair of forecasts shares the same (unpredictable) error while a member adds as much noise again,
+and the HMAS components that the theory fixes for the two optima are the ones the demo's two optima score.
 
 The same with the command line:
-    hmas demo make DIR
-    hmas --config DIR/hmas.toml run
+    wxfidelity demo make DIR
+    wxfidelity --config DIR/wxfidelity.toml run
 """
 import sys
 from pathlib import Path
 
 import numpy as np
 
-from hmas import demo, load_config
-from hmas.io.results import read_json
+from wxfidelity import demo, load_config
+from wxfidelity.io.results import read_json
 
-root = Path(sys.argv[1] if len(sys.argv) > 1 else "hmas_demo")
-if not (root / "hmas.toml").exists():
+root = Path(sys.argv[1] if len(sys.argv) > 1 else "wxfidelity_demo")
+if not (root / "wxfidelity.toml").exists():
     demo.make(root)                                    # writes forecasts/, era5/, ref/ and the settings files
-cfg = load_config(root / "hmas.toml")
+cfg = load_config(root / "wxfidelity.toml")
 if not (cfg.layout.aggregate_a / "hmas_tables.json").exists():
     failures = demo.run_cohort(cfg)                    # every per-forecast stage, then every table
     assert failures == 0, f"{failures} stage failures (see {cfg.layout.logs})"
@@ -62,7 +62,7 @@ print("\nHMAS at day 5:", ", ".join(f"{r['model']} {r['HMAS7']:.3f} (rank {r['ra
 # ---- the tests of the theory without a fitted parameter, on a cohort whose answers are known
 B = cfg.layout.aggregate_b
 if not (B / "theory_tests.json").exists():             # results made by an earlier version: rebuild the tables only
-    from hmas.pipeline import tables
+    from wxfidelity.pipeline import tables
     tables(cfg)
 TT = read_json(B / "theory_tests.json"); en = TT["energy"]
 print("\nKinetic energy / ERA5 at days " + ", ".join(str(d) for d in TT["days"]))

@@ -1,11 +1,11 @@
 """Settings: defaults, merging, references between paths, validation."""
 import pytest
 
-from hmas.config import load_config, config_from_dict
+from wxfidelity.config import load_config, config_from_dict
 
 
 def test_defaults_reproduce_the_paper(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path); monkeypatch.delenv("HMAS_CONFIG", raising=False)
+    monkeypatch.chdir(tmp_path); monkeypatch.delenv("WXFIDELITY_CONFIG", raising=False)
     c = load_config()
     assert c.numerics.is_paper_default
     assert c.numerics.thermal_wind_temperature == "T" and c.numerics.sht_dtype == "float32"
@@ -14,8 +14,9 @@ def test_defaults_reproduce_the_paper(monkeypatch, tmp_path):
 
 
 def test_user_file_and_path_references(monkeypatch, tmp_path):
-    monkeypatch.chdir(tmp_path); monkeypatch.delenv("HMAS_CONFIG", raising=False)
-    (tmp_path / "hmas.toml").write_text('[paths]\nera5 = "/data/e5"\n[forecasts]\nurl = "s3://example-bucket/fc"\n')
+    monkeypatch.chdir(tmp_path); monkeypatch.delenv("WXFIDELITY_CONFIG", raising=False)
+    (tmp_path / "wxfidelity.toml").write_text('[paths]\nera5 = "/data/e5"\n'
+                                              '[forecasts]\nurl = "s3://example-bucket/fc"\n')
     c = load_config()
     assert str(c.paths.era5) == "/data/e5"
     assert c.era5.verification == "/data/e5/verification/era5_verif_{init}.nc"

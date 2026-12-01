@@ -4,7 +4,7 @@ import json
 import numpy as np
 import pytest
 
-from hmas.aggregate.shared_error import combo_weights, cov_class, error_budget, member_var, stack, var_class
+from wxfidelity.aggregate.shared_error import combo_weights, cov_class, error_budget, member_var, stack, var_class
 
 
 @pytest.fixture(scope="module")

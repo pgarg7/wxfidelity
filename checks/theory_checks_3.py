@@ -18,7 +18,8 @@ cm1, cm2 = mu - a, mu - a                                                       
 s1, s2 = mu + rng.normal(0, np.sqrt(ve), n) - a, mu + rng.normal(0, np.sqrt(ve), n) - a   # two members of an ideal sampler
 print(f"(1) perfect forecasts, U = {U:.3f}: shared error energy mean-mean {cov(cm1, cm2):.3f}, mean-member {cov(cm1, s1):.3f}, member-member {cov(s1, s2):.3f}")
 print(f"    error correlation mean-mean {corr(cm1, cm2):.3f} (1), mean-member {corr(cm1, s1):.3f} (1/sqrt2 = {1 / np.sqrt(2):.3f}), member-member {corr(s1, s2):.3f} (1/2)")
-# imperfect forecasts: h_i = mu + common + own_i, members add noise; budget identities of hmas.aggregate.shared_error
+# imperfect forecasts: h_i = mu + common + own_i, members add noise; budget identities of
+# wxfidelity.aggregate.shared_error
 common = rng.normal(0, 0.30, n); own = [rng.normal(0, 0.35, n) for _ in range(2)]; sig = 0.7
 h = [mu + common + o for o in own]
 e_det = [h[0] - a, h[1] - a]                                                     # two deterministic models

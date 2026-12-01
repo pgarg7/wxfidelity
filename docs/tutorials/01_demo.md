@@ -7,8 +7,8 @@ and needs about 2 GB of disk. Script: [examples/01_demo_end_to_end.py](../../exa
 
 ```bash
 pip install -e ".[stages,figures]"
-hmas demo make ./hmas_demo                     # ~3 minutes; writes ./hmas_demo/{forecasts,era5,ref,hmas.toml,...}
-hmas --config ./hmas_demo/hmas.toml run        # every per-forecast stage, then every table
+wxfidelity demo make ./wxfidelity_demo                     # ~3 minutes; writes forecasts, ERA5, ref and the settings
+wxfidelity --config ./wxfidelity_demo/wxfidelity.toml run  # every per-forecast stage, then every table
 ```
 
 ## How the demo is built
@@ -57,7 +57,7 @@ autoregressive stability (ASI) is low, and it is over-balanced.
 
 ## The theory, tested on known answers
 
-`hmas run` also writes the tests of the theory that use no fitted parameter (`aggregate_b/theory_tests.json`,
+`wxfidelity run` also writes the tests of the theory that use no fitted parameter (`aggregate_b/theory_tests.json`,
 `shared_error.json` and `hmas_reference.json`; definitions in [docs/METRICS.md](../METRICS.md)). On real forecasts
 they compare a model with what an optimum of its objective would do. On the demo the forecasts *are* the optima, so
 the predictions should hold, and the example asserts that they do:
@@ -92,17 +92,18 @@ at days 5 and 10 do not change when the lower clip of PÃÇ is varied between 10‚Å
 
 ## With real data
 
-Replace the demo's settings with your own `hmas.toml` ([examples/hmas.example.toml](../../examples/hmas.example.toml)):
+Replace the demo's settings with your own `wxfidelity.toml`
+([examples/wxfidelity.example.toml](../../examples/wxfidelity.example.toml)):
 
 - **Forecasts:** put them in the format of [docs/DATA.md](../DATA.md).
 - **ERA5 inputs:** build the files for your start dates from public data:
 
   ```bash
-  hmas prepare era5 --inits 2024-01-10 2024-02-13      # verification, cyclone-surface and balance files (ARCO-ERA5)
-  hmas prepare static                                  # land-sea mask
-  hmas prepare climatology --inits 2024-01-10 2024-02-13   # WeatherBench 2 climatology, only the days needed
-  hmas prepare reference moments && hmas prepare reference reference   # the trend-aware T2M reference
+  wxfidelity prepare era5 --inits 2024-01-10 2024-02-13          # verification, cyclone-surface and balance files
+  wxfidelity prepare static                                      # land-sea mask
+  wxfidelity prepare climatology --inits 2024-01-10 2024-02-13   # WeatherBench 2 climatology, only the days needed
+  wxfidelity prepare reference moments && wxfidelity prepare reference reference   # the trend-aware T2M reference
   ```
 
-`hmas run` then does the rest. The registry ([hmas/data/paper.toml](../../src/hmas/data/paper.toml), or your own with
-`[registry] file = ...`) lists the forecasts and start dates.
+`wxfidelity run` then does the rest. The registry ([wxfidelity/data/paper.toml](../../src/wxfidelity/data/paper.toml),
+or your own with `[registry] file = ...`) lists the forecasts and start dates.

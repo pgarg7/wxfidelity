@@ -4,11 +4,11 @@ import itertools
 import numpy as np
 import pytest
 
-from hmas.constants import G, LAT, LON, OMEGA
-from hmas.scores import (activity_position, balance_residuals, bonavita_geer, crps_fair, first_crossing_res,
+from wxfidelity.constants import G, LAT, LON, OMEGA
+from wxfidelity.scores import (activity_position, balance_residuals, bonavita_geer, crps_fair, first_crossing_res,
                          info_scores)
-from hmas.scores.balance import _ddx, _ddy
-from hmas.sphere import W_ROW, area_mean, band_rows, to_721
+from wxfidelity.scores.balance import _ddx, _ddy
+from wxfidelity.sphere import W_ROW, area_mean, band_rows, to_721
 
 
 def test_cell_area_weights():

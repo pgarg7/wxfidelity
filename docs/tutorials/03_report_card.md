@@ -1,13 +1,13 @@
 # Tutorial 3 — a one-model report card
 
-`hmas report MODEL [--day 5]` collects every score of the paper for one forecast and places each against the rest of
-the cohort: its value, the cohort median, the best forecast and the rank. It reads only the result tables, so it
-works on any results folder: the demo's, one extended with `hmas evaluate`, or the paper's deposited diagnostics.
+`wxfidelity report MODEL [--day 5]` collects every score of the paper for one forecast and places each against the rest
+of the cohort: its value, the cohort median, the best forecast and the rank. It reads only the result tables, so it
+works on any results folder: the demo's, one extended with `wxfidelity evaluate`, or the paper's deposited diagnostics.
 Script: [examples/03_report_card.py](../../examples/03_report_card.py).
 
 ```bash
-hmas --config hmas_demo/hmas_mymodel.toml report mymodel
-hmas --config paper.toml report fcn3 --day 5 --out ./fcn3_report
+wxfidelity --config wxfidelity_demo/wxfidelity_mymodel.toml report mymodel
+wxfidelity --config paper.toml report fcn3 --day 5 --out ./fcn3_report
 ```
 
 ## Outputs
@@ -17,7 +17,7 @@ hmas --config paper.toml report fcn3 --day 5 --out ./fcn3_report
 | File | Content |
 |---|---|
 | `report.md` | the report card as a document (below) |
-| `report.json` | every number in the report, for your own analysis (`hmas.report.collect` returns the same dictionary) |
+| `report.json` | every number in the report, for your own analysis (`wxfidelity.report.collect` returns the same dictionary) |
 | `components.png`, `spectra.png`, `skill.png`, `energy_balance.png`, `tails.png` | the model against the cohort |
 
 ## Sections
@@ -40,7 +40,8 @@ ranked better, as in PCS (ERA5 = 1); the companion HMAS_c instead rewards closen
 
 ## Example: FCN3 on the paper's results
 
-From `hmas report fcn3` on the paper's deposited diagnostics (values match `model_tables.json` and `hmas_tables.json`):
+From `wxfidelity report fcn3` on the paper's deposited diagnostics (values match `model_tables.json` and
+`hmas_tables.json`):
 
 | Day | HMAS | Rank | HMAS_c | Rank_c |
 |---|---|---|---|---|

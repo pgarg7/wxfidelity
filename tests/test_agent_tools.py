@@ -4,8 +4,8 @@ import json
 import numpy as np
 import pytest
 
-from hmas.config import load_config
-from hmas.constants import LAT, LON
+from wxfidelity.config import load_config
+from wxfidelity.constants import LAT, LON
 
 nc = pytest.importorskip("netCDF4")
 LEADS = [0, 6, 12]
@@ -22,7 +22,7 @@ def _fields(scale=1.0):
 
 
 def _write(path, leads=LEADS, snapshots=True):
-    from hmas.io.forecast_file import FORECAST_VARS, SNAPSHOT_VARS, ForecastWriter
+    from wxfidelity.io.forecast_file import FORECAST_VARS, SNAPSHOT_VARS, ForecastWriter
     base, snap = _fields()
     snap_leads = [h for h in (72, 120, 360) if h in leads]
     snapshots = snapshots and bool(snap_leads)
@@ -33,7 +33,7 @@ def _write(path, leads=LEADS, snapshots=True):
 
 
 def test_forecast_writer_is_atomic(tmp_path):
-    from hmas.io.forecast_file import ForecastWriter
+    from wxfidelity.io.forecast_file import ForecastWriter
     p = tmp_path / "f.nc"
     with pytest.raises(RuntimeError):
         with ForecastWriter(p, ("z500",), [0]) as w:
@@ -56,7 +56,7 @@ def test_forecast_writer_is_atomic(tmp_path):
     (lambda d: d["lead_hours"].__setitem__(slice(None), [0, 3, 6]), "every 6 h"),
 ])
 def test_validate_catches_each_fault(tmp_path, fault, expect):
-    from hmas.validate import check_file
+    from wxfidelity.validate import check_file
     p = _write(tmp_path / "f.nc")
     fs, _ = check_file(p, "f.nc", LEADS)
     assert not [f for f in fs if f.severity == "error"]             # the clean file passes
@@ -67,7 +67,7 @@ def test_validate_catches_each_fault(tmp_path, fault, expect):
 
 
 def test_validate_short_forecast_and_missing_group(tmp_path):
-    from hmas.validate import check_file
+    from wxfidelity.validate import check_file
     fs, _ = check_file(_write(tmp_path / "a.nc", leads=[0, 6, 12], snapshots=False), "a.nc", list(range(0, 361, 6)))
     msgs = " ".join(f.message for f in fs)
     assert "end at 12 h" in msgs and "no HMAS" in msgs and "physical_balance_snapshots" in msgs
@@ -75,7 +75,7 @@ def test_validate_short_forecast_and_missing_group(tmp_path):
 
 
 def test_validate_store_and_registry(tmp_path):
-    from hmas.validate import validate
+    from wxfidelity.validate import validate
     cfg = load_config(None, overrides={"forecasts": {"url": str(tmp_path)},
                                        "registry": {"add": [{"name": "mine", "label": "Mine", "objective": "distributional"}]}}, search=False)
     init = cfg.registry.inits[0]
@@ -89,15 +89,15 @@ def test_validate_store_and_registry(tmp_path):
 
 # ------------------------------------------------------------------------------------------------ doctor and init
 def test_doctor_on_empty_folders(tmp_path):
-    from hmas.doctor import _ranges, doctor
+    from wxfidelity.doctor import _ranges, doctor
     cfg = load_config(None, overrides={"paths": {"results": str(tmp_path / "r"), "reference": str(tmp_path / "ref"), "era5": str(tmp_path / "e")},
                                        "forecasts": {"url": str(tmp_path / "f")},
                                        "registry": {"add": [{"name": "mine", "label": "Mine", "objective": "point"}]}}, search=False)
     r = doctor(cfg, inits=cfg.registry.inits[:1])
     assert set(r) >= {"environment", "settings", "inputs", "forecasts", "outputs", "next_steps", "ready"} and not r["ready"]
     cmds = [s["command"] for s in r["next_steps"]]
-    assert any(c.startswith("hmas prepare era5 --inits") for c in cmds) and any(c.startswith("hmas convert") for c in cmds)
-    era5 = [s for s in r["next_steps"] if s["command"].startswith("hmas prepare era5")][0]
+    assert any(c.startswith("wxfidelity prepare era5 --inits") for c in cmds) and any(c.startswith("wxfidelity convert") for c in cmds)
+    era5 = [s for s in r["next_steps"] if s["command"].startswith("wxfidelity prepare era5")][0]
     assert era5["download_gb"] == pytest.approx(8.67, abs=0.1) and era5["needs_confirmation"]
     assert r["settings"]["added"] == ["mine"]
     json.dumps(r, default=str)
@@ -105,9 +105,9 @@ def test_doctor_on_empty_folders(tmp_path):
 
 
 def test_init_writes_a_loadable_config(tmp_path, capsys):
-    from hmas.cli import main
+    from wxfidelity.cli import main
     main(["init", "--dir", str(tmp_path), "--model", "abc1", "--objective", "distributional", "--device", "cpu"])
-    cfg = load_config(tmp_path / "hmas.toml")
+    cfg = load_config(tmp_path / "wxfidelity.toml")
     assert cfg.added == ("abc1",) and cfg.registry["abc1"].objective == "distributional" and cfg.numerics.device == "cpu"
     with pytest.raises(SystemExit) as e:                               # refuses to overwrite
         main(["init", "--dir", str(tmp_path), "--model", "abc1"])
@@ -145,7 +145,7 @@ def _wb2_like():
 
 
 def test_convert_round_trip(tmp_path):
-    from hmas.convert import ConvertError, Source, convert, plan
+    from wxfidelity.convert import ConvertError, Source, convert, plan
     ds = _wb2_like()
     cfg = load_config(None, overrides={"paths": {"era5": str(tmp_path / "e")}}, search=False)
     src = [Source(ds, "wb2")]
@@ -166,7 +166,7 @@ def test_convert_round_trip(tmp_path):
 
 
 def test_convert_names_missing_variables(tmp_path):
-    from hmas.convert import ConvertError, Source, plan
+    from wxfidelity.convert import ConvertError, Source, plan
     ds = _wb2_like().drop_vars("specific_humidity")
     cfg = load_config(None, overrides={"paths": {"era5": str(tmp_path / "e")}}, search=False)
     with pytest.raises(ConvertError, match="--map q700="):
@@ -178,10 +178,10 @@ def test_convert_names_missing_variables(tmp_path):
 
 def test_prepare_dry_run_never_downloads(tmp_path, monkeypatch, capsys):
     """Options after the action, including --dry-run, are parsed; a dry run never builds anything."""
-    from hmas.cli import main
-    from hmas.prepare import era5
+    from wxfidelity.cli import main
+    from wxfidelity.prepare import era5
     monkeypatch.setattr(era5, "build", lambda *a, **k: (_ for _ in ()).throw(AssertionError("downloaded in a dry run")))
-    cfgfile = tmp_path / "hmas.toml"
+    cfgfile = tmp_path / "wxfidelity.toml"
     cfgfile.write_text(f'[paths]\nresults = "{tmp_path}/r"\nreference = "{tmp_path}/ref"\nera5 = "{tmp_path}/e"\n')
     init = load_config(cfgfile).registry.inits[0]
     main(["--config", str(cfgfile), "prepare", "era5", "--inits", init, "--dry-run"])

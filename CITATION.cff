@@ -1,9 +1,9 @@
 cff-version: 1.2.0
 message: "If you use this software, please cite the paper below."
-title: "hmas: Holistic Model Assessment of AI weather forecasts"
+title: "wxfidelity: fidelity diagnostics for AI weather forecasts, beyond RMSE"
 version: 1.0.0
 license: MIT
-repository-code: "https://github.com/pgarg7/HMAS"
+repository-code: "https://github.com/pgarg7/wxfidelity"
 authors:
   - family-names: Garg
     given-names: Piyush

@@ -7,7 +7,7 @@ sits between the conditional mean and the sampler: R = P + (1 - P)/4 per degree,
 
 To evaluate your own model the steps are the same:
   1. write its forecasts in the format of docs/DATA.md where [forecasts] points, for the cohort's start dates;
-  2. add it to the registry in hmas.toml (the demo's hmas_mymodel.toml does exactly this):
+  2. add it to the registry in wxfidelity.toml (the demo's wxfidelity_mymodel.toml does exactly this):
 
          [[registry.add]]
          name = "mymodel"            # letters and digits; files are {name}_{init}_{member}.nc
@@ -17,19 +17,20 @@ To evaluate your own model the steps are the same:
          color = "#7b3fbf"
          marker = "D"
 
-  3. ``hmas --config hmas.toml evaluate mymodel``: the stages for that model only, every table with it included, and
-     its report card (examples/03_report_card.py). Against the paper's cohort, point [paths] results at the paper's
-     deposited reduced diagnostics and build the ERA5 inputs of the 30 start dates with ``hmas prepare era5``.
+  3. ``wxfidelity --config wxfidelity.toml evaluate mymodel``: the stages for that model only, every table with it
+     included, and its report card (examples/03_report_card.py). Against the paper's cohort, point [paths] results at
+     the paper's deposited reduced diagnostics and build the ERA5 inputs of the 30 start dates with
+     ``wxfidelity prepare era5``.
 """
 import sys
 from pathlib import Path
 
-from hmas import load_config
-from hmas.evaluate import evaluate
-from hmas.io.results import read_json
+from wxfidelity import load_config
+from wxfidelity.evaluate import evaluate
+from wxfidelity.io.results import read_json
 
-root = Path(sys.argv[1] if len(sys.argv) > 1 else "hmas_demo")
-cfg = load_config(root / "hmas_mymodel.toml")         # the demo cohort plus [[registry.add]] mymodel
+root = Path(sys.argv[1] if len(sys.argv) > 1 else "wxfidelity_demo")
+cfg = load_config(root / "wxfidelity_mymodel.toml")   # the demo cohort plus [[registry.add]] mymodel
 print("cohort:", cfg.registry.forecasts)
 
 result = evaluate(cfg, "mymodel")                      # stages for mymodel, then the tables, then the report card

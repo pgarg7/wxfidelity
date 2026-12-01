@@ -1,6 +1,6 @@
 """The Spectral Feasibility Score from your own ensemble: what any model could reach at each lead, before training.
 
-    python examples/04_sfs_your_ensemble.py [DIR]        # default ./hmas_demo (after example 01)
+    python examples/04_sfs_your_ensemble.py [DIR]        # default ./wxfidelity_demo (after example 01)
 
 A calibrated ensemble estimates the predictable fraction of the truth per degree, P_hat(l) = <cov(f_i, f_j)> / E_a,
 from member agreement. P_hat bounds every forecast (Theorem 1): a point-estimate (conditional-mean) model has activity
@@ -8,19 +8,19 @@ R = P_hat, so SFI_point = SFI(R = P_hat), while a distributional model can keep 
 at best, so SII <= 1 - |1 - sum P_hat E_a / sum E_a|. SFS averages these ceilings with the predictable information
 relative to day 1 (docs/METRICS.md). The paper uses the median P_hat of its five ensembles; here one ensemble's own.
 
-Command line:  hmas --config DIR/hmas.toml sfs --ensemble sampler
+Command line:  wxfidelity --config DIR/wxfidelity.toml sfs --ensemble sampler
 """
 import sys
 from pathlib import Path
 
 import numpy as np
 
-from hmas import demo, load_config
-from hmas.io.results import read_json
-from hmas.sfs import ensemble_feasibility, feasibility, predictable_fraction
+from wxfidelity import demo, load_config
+from wxfidelity.io.results import read_json
+from wxfidelity.sfs import ensemble_feasibility, feasibility, predictable_fraction
 
-root = Path(sys.argv[1] if len(sys.argv) > 1 else "hmas_demo")
-cfg = load_config(root / "hmas.toml")
+root = Path(sys.argv[1] if len(sys.argv) > 1 else "wxfidelity_demo")
+cfg = load_config(root / "wxfidelity.toml")
 
 # 1. from the tables: the ensemble stage has already written P_hat for every ensemble with >= 2 members
 res = ensemble_feasibility(cfg, "sampler", var="u500")     # -> aggregate_a/sfs_feasibility_sampler_u500.json + figure

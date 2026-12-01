@@ -1,4 +1,4 @@
-> In this package: detection and tracking are `hmas genesis detect` (`hmas.cyclones.detect`; the protocol's `genesis.py`), matching is `hmas genesis score` (`hmas.cyclones.match`; `genesis_score.py`), and the summaries and sensitivity table are `hmas genesis summary` / `hmas genesis sensitivity --run` (`hmas.cyclones.summary`). The first-pass tracker (`events.py`) is `hmas events` (`hmas.stages.events`).
+> In this package: detection and tracking are `wxfidelity genesis detect` (`wxfidelity.cyclones.detect`; the protocol's `genesis.py`), matching is `wxfidelity genesis score` (`wxfidelity.cyclones.match`; `genesis_score.py`), and the summaries and sensitivity table are `wxfidelity genesis summary` / `wxfidelity genesis sensitivity --run` (`wxfidelity.cyclones.summary`). The first-pass tracker (`events.py`) is `wxfidelity events` (`wxfidelity.stages.events`).
 
 # Tropical-cyclone detection and genesis protocol (v1)
 

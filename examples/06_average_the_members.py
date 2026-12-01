@@ -4,23 +4,23 @@
 
 1. **What does the objective do, with the network held fixed?** The mean of M members of a sampler estimates the
    conditional mean, the optimum of a point-estimate objective. A forecast named ``<model>mean<M>`` in the registry is
-   that mean: ``hmas ensemble-mean`` reads the members, averages them and writes the records of an ordinary forecast,
-   so every table and HMAS include it. Here ``samplermean2`` is the mean of the demo sampler's two members. Known
-   answers: its activity is the common signal plus half the member noise, R = P + (1 - P)/2, so its activity position
-   is Q = 0.5, halfway between the sampler (1) and the conditional mean (0); it carries the same information as a
-   member (equal SII); and it has lost half of the kinetic energy that the conditional mean loses.
+   that mean: ``wxfidelity ensemble-mean`` reads the members, averages them and writes the records of an ordinary
+   forecast, so every table and HMAS include it. Here ``samplermean2`` is the mean of the demo sampler's two members.
+   Known answers: its activity is the common signal plus half the member noise, R = P + (1 - P)/2, so its activity
+   position is Q = 0.5, halfway between the sampler (1) and the conditional mean (0); it carries the same information as
+   a member (equal SII); and it has lost half of the kinetic energy that the conditional mean loses.
 
 2. **Does a forecast fall short by more beyond the record?** Where ERA5 exceeds the local record every imperfect
-   forecast is too mild, because those points are selected on what happened. ``hmas record`` compares that error with
-   the error at points that are just as anomalous but within the record. The demo's forecasts regress to the mean and
-   nothing more, so the two errors agree: a shortfall beyond the record, and no additional one. (The demo's records
+   forecast is too mild, because those points are selected on what happened. ``wxfidelity record`` compares that error
+   with the error at points that are just as anomalous but within the record. The demo's forecasts regress to the mean
+   and nothing more, so the two errors agree: a shortfall beyond the record, and no additional one. (The demo's records
    lie 2 to 3.5 sigma from the mean, in blocks, so some places are beyond the record and others are not.)
 
 The run uses a results folder of its own (DIR/means). The command-line steps are:
 
-    hmas --config DIR/means/hmas.toml ensemble-mean       # samplermean2 from the sampler's members
-    hmas --config DIR/means/hmas.toml record              # out-of-record temperatures, matched
-    hmas --config DIR/means/hmas.toml tables
+    wxfidelity --config DIR/means/wxfidelity.toml ensemble-mean  # samplermean2 from the sampler's members
+    wxfidelity --config DIR/means/wxfidelity.toml record         # out-of-record temperatures, matched
+    wxfidelity --config DIR/means/wxfidelity.toml tables
 """
 import shutil
 import sys
@@ -28,19 +28,19 @@ from pathlib import Path
 
 import numpy as np
 
-from hmas import load_config
-from hmas.io.results import read_json
-from hmas.pipeline import tables
-from hmas.stages import ensmean, record
+from wxfidelity import load_config
+from wxfidelity.io.results import read_json
+from wxfidelity.pipeline import tables
+from wxfidelity.stages import ensmean, record
 
-root = Path(sys.argv[1] if len(sys.argv) > 1 else "hmas_demo").resolve()
+root = Path(sys.argv[1] if len(sys.argv) > 1 else "wxfidelity_demo").resolve()
 work = root / "means"
 if not (root / "results" / "aggregate_a" / "hmas_tables.json").exists():
     sys.exit(f"run examples/01_demo_end_to_end.py on {root} first")
 
 # 1. settings: the demo's inputs and forecasts, a results folder of its own, and the mean of the sampler's two members
 work.mkdir(exist_ok=True)
-(work / "hmas.toml").write_text(f"""# examples/06_average_the_members.py: the demo cohort plus the mean of the sampler's two members
+(work / "wxfidelity.toml").write_text(f"""# examples/06_average_the_members.py: the demo cohort plus the mean of the sampler's two members
 [paths]
 results = "{work / 'results'}"
 reference = "{root / 'ref'}"
@@ -50,7 +50,7 @@ era5 = "{root / 'era5'}"
 url = "{root / 'forecasts'}"
 
 [numerics]
-device = "{load_config(root / 'hmas.toml').numerics.device}"
+device = "{load_config(root / 'wxfidelity.toml').numerics.device}"
 bootstrap_block = 1
 bootstrap_resamples = 400
 attribution_permutations = 2000
@@ -66,7 +66,7 @@ architecture = "transformer"
 color = "#0f766e"
 marker = "P"
 """)
-cfg = load_config(work / "hmas.toml")
+cfg = load_config(work / "wxfidelity.toml")
 if not (work / "results" / "run_a").exists():          # the cohort's per-forecast records: reuse the demo's
     shutil.copytree(root / "results", work / "results", ignore=shutil.ignore_patterns("reports", "aggregate_a", "aggregate_b"))
 inits = list(cfg.registry.inits)

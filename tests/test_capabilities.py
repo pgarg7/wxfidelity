@@ -7,8 +7,8 @@ import json
 import numpy as np
 import pytest
 
-from hmas.config import load_config
-from hmas.sfs import P_MAX, feasibility, predictable_fraction
+from wxfidelity.config import load_config
+from wxfidelity.sfs import P_MAX, feasibility, predictable_fraction
 
 DAYS = [1, 3, 5, 7, 10, 15]
 L = np.arange(360.0)
@@ -67,7 +67,7 @@ def _tables(root, models=("alpha", "beta", "gamma")):
 
 
 def test_report_card_sections_and_ranks(tmp_path):
-    from hmas.report import _rank, collect, markdown, write_report
+    from wxfidelity.report import _rank, collect, markdown, write_report
     cfg = load_config(None, overrides={"paths": {"results": str(_tables(tmp_path / "results"))}}, search=False)
     r = collect(cfg, "beta", day=5)
     assert r["hmas"]["5"]["HMAS"] == pytest.approx(0.9) and r["hmas"]["5"]["of"] == 3
@@ -91,7 +91,7 @@ def test_report_card_sections_and_ranks(tmp_path):
 
 def test_report_card_figures(tmp_path):
     pytest.importorskip("matplotlib")
-    from hmas.report import write_report
+    from wxfidelity.report import write_report
     cfg = load_config(None, overrides={"paths": {"results": str(_tables(tmp_path / "results"))}}, search=False)
     p = write_report(cfg, "gamma", out=tmp_path / "card")
     assert {"components.png", "spectra.png", "energy_balance.png"} <= {f.name for f in p.parent.iterdir()}
@@ -99,13 +99,13 @@ def test_report_card_figures(tmp_path):
 
 # ------------------------------------------------------------------------------------------- genesis summary
 def test_genesis_fractions_of_empty_groups():
-    from hmas.cyclones.summary import _frac
+    from wxfidelity.cyclones.summary import _frac
     assert _frac(1, 4) == 0.25 and np.isnan(_frac(0, 0))
 
 
 # ------------------------------------------------------------------------------------------- ERA5 builder helpers
 def test_era5_builder_helpers():
-    from hmas.prepare import era5
+    from wxfidelity.prepare import era5
     t = dt.datetime(2024, 1, 10)
     assert all(era5.parse_init(s) == t for s in ("2024-01-10", "20240110T000000Z", "2024-01-10T00", "20240110"))
     assert era5.tag(t) == "20240110T000000Z"
@@ -121,8 +121,8 @@ def test_era5_builder_helpers():
 
 # ------------------------------------------------------------------------------------------- demo calendar
 def test_demo_storm_calendar(tmp_path):
-    from hmas import demo
-    from hmas.cyclones.match import load_ibtracs
+    from wxfidelity import demo
+    from wxfidelity.cyclones.match import load_ibtracs
     demo._write_ibtracs(tmp_path / "ibtracs.csv")
     storms = load_ibtracs(tmp_path / "ibtracs.csv")
     assert len(storms) == len(demo.STORMS)                              # one fixed SID per storm
@@ -140,7 +140,7 @@ def test_demo_storm_calendar(tmp_path):
 
 
 def test_demo_storms_are_in_the_pressure_field():
-    from hmas import demo
+    from wxfidelity import demo
 
     class Zeros(dict):
         def __missing__(self, k):

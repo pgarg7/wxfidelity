@@ -21,11 +21,11 @@ objective = "point"
 ```
 
 ```bash
-hmas --config DIR/means/hmas.toml ensemble-mean       # reads the members once per start date, averages, analyses
-hmas --config DIR/means/hmas.toml tables              # every table with the mean included
+wxfidelity --config DIR/means/wxfidelity.toml ensemble-mean  # reads the members once per start date, averages, analyses
+wxfidelity --config DIR/means/wxfidelity.toml tables         # every table with the mean included
 ```
 
-`hmas ensemble-mean` writes the records of an ordinary forecast (`run_a`, `events_a`, `events_b`) for the mean; no
+`wxfidelity ensemble-mean` writes the records of an ordinary forecast (`run_a`, `events_a`, `events_b`) for the mean; no
 forecast file is written. `aggregate_b/ensemble_mean_tables.json` then holds the member, the mean and the predicted
 values side by side. On the demo the sampler has two members, and the answers are known:
 
@@ -60,13 +60,13 @@ Where ERA5 exceeds the local record of 2 m temperature, forecasts fall short. Th
 extrapolate beyond the training data. It need not be: those points are selected on what happened, so any imperfect
 forecast is too mild there, as it is at every large observed anomaly (the tail attenuation α).
 
-`hmas record` makes the comparison that separates the two. For member m000 of each forecast it takes the error at the
-points beyond the record and the error at points that are equally anomalous (the same standardised anomaly of ERA5,
+`wxfidelity record` makes the comparison that separates the two. For member m000 of each forecast it takes the error at
+the points beyond the record and the error at points that are equally anomalous (the same standardised anomaly of ERA5,
 in bins of 0.25σ, at the same lead and in the same region or over all land) but within the record:
 
 ```bash
-hmas --config DIR/means/hmas.toml record
-hmas --config DIR/means/hmas.toml aggregate record       # aggregate_b/record_tables.json (also part of hmas tables)
+wxfidelity --config DIR/means/wxfidelity.toml record
+wxfidelity --config DIR/means/wxfidelity.toml aggregate record   # aggregate_b/record_tables.json (also part of tables)
 ```
 
 ```

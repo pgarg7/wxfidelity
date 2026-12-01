@@ -5,11 +5,11 @@ import pytest
 torch = pytest.importorskip("torch")
 th = pytest.importorskip("torch_harmonics")
 
-from hmas.constants import LMAX, G, LAT, LON, OMEGA                      # noqa: E402
-from hmas.scores import bonavita_geer, info_scores, fit_position_sigma   # noqa: E402
-from hmas.scores import acc, balance_residuals, rmse                     # noqa: E402
-from hmas.sphere import area_mean                                         # noqa: E402
-from hmas.sphere.sht import Spectral                                      # noqa: E402
+from wxfidelity.constants import LMAX, G, LAT, LON, OMEGA                     # noqa: E402
+from wxfidelity.scores import bonavita_geer, info_scores, fit_position_sigma  # noqa: E402
+from wxfidelity.scores import acc, balance_residuals, rmse                    # noqa: E402
+from wxfidelity.sphere import area_mean                                   # noqa: E402
+from wxfidelity.sphere.sht import Spectral                                # noqa: E402
 
 pytestmark = pytest.mark.torch
 DEV = "cuda" if torch.cuda.is_available() else "cpu"
@@ -62,7 +62,7 @@ def test_theorem1_identities_on_synthetic_spectra(sp):
 
 
 def test_torch_twins_match_numpy():
-    from hmas.backends import torch_ops as T
+    from wxfidelity.backends import torch_ops as T
     rng = np.random.default_rng(5)
     shape = (2, 721, 1440)
     a = rng.normal(size=shape); f = 0.6 * a + 0.5 * rng.normal(size=shape); clim = 0.1 * rng.normal(size=shape)

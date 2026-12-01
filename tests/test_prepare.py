@@ -4,8 +4,8 @@ import pytest
 
 pytest.importorskip("numcodecs"); pytest.importorskip("requests"); pytest.importorskip("zarr")
 
-from hmas.config import config_from_dict                     # noqa: E402
-from hmas.prepare import reference as br                     # noqa: E402
+from wxfidelity.config import config_from_dict               # noqa: E402
+from wxfidelity.prepare import reference as br               # noqa: E402
 
 
 def test_calendar_conventions():
@@ -33,7 +33,7 @@ def test_reference_recovers_a_linear_trend(tmp_path, monkeypatch):
 
 
 def test_date_selection_inputs(tmp_path):
-    from hmas.prepare import select_dates as sd
+    from wxfidelity.prepare import select_dates as sd
     cfg = config_from_dict({"paths": {"results": str(tmp_path / "r"), "reference": str(tmp_path / "ref")}})
     sd.configure(cfg)
     assert len(sd.PRIOR_STUDY_DATES) == 32 and sd.IBTRACS == tmp_path / "ref" / "ibtracs.csv"
@@ -41,7 +41,7 @@ def test_date_selection_inputs(tmp_path):
 
 
 def test_assets_are_pinned():
-    from hmas.prepare import assets
+    from wxfidelity.prepare import assets
     assert "2.1.5" in assets.LIBERATION_URL and "/v5.1.2/" in assets.NATURAL_EARTH_URL
     assert len(assets.NATURAL_EARTH_LAYERS) == 4
 

@@ -1,7 +1,7 @@
 """The packaged registry reproduces the cohort lists of the original analysis."""
 import pytest
 
-from hmas.registry import PAPER, load_registry
+from wxfidelity.registry import PAPER, load_registry
 
 POINT = ["aifs", "aurora", "aurora15", "fengwu", "fuxi", "graphcast", "pangu", "sfno"]
 DISTRIB = ["aifsens", "fcn3", "atlas", "atlascrps", "aurora15ens"]
@@ -36,9 +36,10 @@ def test_registry_file_roundtrip(tmp_path):
 
 
 def test_registry_add_through_settings(tmp_path, monkeypatch):
-    from hmas.config import load_config
-    monkeypatch.chdir(tmp_path); monkeypatch.delenv("HMAS_CONFIG", raising=False)
-    (tmp_path / "hmas.toml").write_text('[[registry.add]]\nname = "mymodel"\nlabel = "My model"\nobjective = "point"\n'
+    from wxfidelity.config import load_config
+    monkeypatch.chdir(tmp_path); monkeypatch.delenv("WXFIDELITY_CONFIG", raising=False)
+    (tmp_path / "wxfidelity.toml").write_text('[[registry.add]]\nname = "mymodel"\nlabel = "My model"\n'
+                                              'objective = "point"\n'
                                         'architecture = "transformer"\ncolor = "#7f7f7f"\n')
     r = load_config().registry
     assert r.point == POINT + ["mymodel"] and r.forecasts[-1] == "gfs" and r["mymodel"].label == "My model"

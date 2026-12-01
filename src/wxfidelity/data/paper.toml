@@ -1,0 +1,217 @@
+# The paper's cohort: Garg, Gergel, Shao and Yacalis, "The training recipe matters more than the architecture in
+# AI weather prediction" (Communications Earth & Environment, revision).
+#
+# This file is the single registry of forecasts, start dates and cases. The order of [[models]] fixes the row order
+# of every table and the legend order of every figure. A user configuration can replace any of these sections.
+
+[cohort]
+# Lead days of the summary tables, and of the HMAS tables.
+days = [1, 3, 5, 7, 10, 15]
+hmas_days = [3, 5, 15]
+# 30 start dates at 00 UTC (Supplementary Table S3), all after every model's training and validation data.
+inits = [
+  "20240110T000000Z", "20240213T000000Z", "20240406T000000Z", "20240515T000000Z", "20240628T000000Z",
+  "20240724T000000Z", "20240821T000000Z", "20240831T000000Z", "20240915T000000Z", "20241019T000000Z",
+  "20241111T000000Z", "20241215T000000Z", "20250115T000000Z", "20250217T000000Z", "20250315T000000Z",
+  "20250402T000000Z", "20250523T000000Z", "20250627T000000Z", "20250715T000000Z", "20250811T000000Z",
+  "20250916T000000Z", "20251023T000000Z", "20251115T000000Z", "20251215T000000Z", "20260115T000000Z",
+  "20260215T000000Z", "20260315T000000Z", "20260402T000000Z", "20260526T000000Z", "20260615T000000Z",
+]
+
+# One entry per forecast. objective: point (point-estimate loss), distributional, or nwp.
+# architecture: the family used in the attribution of variance (none for GFS).
+# training_period: first and last year of the data the weights were trained or fine-tuned on (Supplementary Table S6;
+# validation years are not counted); `wxfidelity record` tests each model beyond the local record of these years.
+# color/marker/filled: the model's identity in every figure (filled = point-estimate, hollow = distributional).
+[[models]]
+name = "aifs"
+label = "AIFS"
+description = "AIFS 1.1"
+objective = "point"
+architecture = "graph"
+training_period = [1979, 2022]
+color = "#2a78d6"
+marker = "o"
+filled = true
+
+[[models]]
+name = "aurora"
+label = "Aurora"
+description = "Aurora, 0.25 degree pretrained"
+objective = "point"
+architecture = "transformer"
+training_period = [1979, 2020]
+color = "#eb6834"
+marker = "s"
+filled = true
+
+[[models]]
+name = "aurora15"
+label = "Aurora 1.5"
+description = "Aurora 1.5"
+objective = "point"
+architecture = "transformer"
+training_period = [1981, 2023]
+color = "#7a3510"
+marker = "D"
+filled = true
+
+[[models]]
+name = "fengwu"
+label = "FengWu"
+description = "FengWu"
+objective = "point"
+architecture = "transformer"
+training_period = [1979, 2015]
+color = "#eda100"
+marker = "v"
+filled = true
+
+[[models]]
+name = "fuxi"
+label = "FuXi"
+description = "FuXi"
+objective = "point"
+architecture = "transformer"
+training_period = [1979, 2015]
+color = "#e87ba4"
+marker = "P"
+filled = true
+
+[[models]]
+name = "graphcast"
+label = "GraphCast"
+description = "GraphCast, operational"
+objective = "point"
+architecture = "graph"
+training_period = [1979, 2021]
+color = "#008300"
+marker = "X"
+filled = true
+
+[[models]]
+name = "pangu"
+label = "Pangu"
+description = "Pangu-Weather, 6 h"
+objective = "point"
+architecture = "transformer"
+training_period = [1979, 2017]
+color = "#1baf7a"
+marker = "^"
+filled = true
+
+[[models]]
+name = "sfno"
+label = "SFNO"
+description = "SFNO"
+objective = "point"
+architecture = "spherical"
+training_period = [1979, 2015]
+color = "#d6264f"
+marker = "<"
+filled = true
+
+[[models]]
+name = "aifsens"
+label = "AIFS-ENS"
+description = "AIFS-ENS 1.0"
+objective = "distributional"
+architecture = "graph"
+training_period = [1979, 2023]
+color = "#2a78d6"
+marker = "o"
+filled = false
+
+[[models]]
+name = "fcn3"
+label = "FCN3"
+description = "FourCastNet 3"
+objective = "distributional"
+architecture = "spherical"
+training_period = [1980, 2016]
+color = "#d6264f"
+marker = ">"
+filled = false
+
+[[models]]
+name = "atlas"
+label = "Atlas"
+description = "Atlas"
+objective = "distributional"
+architecture = "latent"
+training_period = [1980, 2019]
+color = "#7b3fbf"
+marker = "*"
+filled = false
+
+[[models]]
+name = "atlascrps"
+label = "AtlasCRPS"
+description = "AtlasCRPS"
+objective = "distributional"
+architecture = "latent"
+training_period = [1980, 2019]
+color = "#2f2380"
+marker = "p"
+filled = false
+
+[[models]]
+name = "aurora15ens"
+label = "Aurora 1.5 Ens"
+description = "Aurora 1.5 Ens"
+objective = "distributional"
+architecture = "transformer"
+training_period = [1981, 2023]
+color = "#7a3510"
+marker = "D"
+filled = false
+
+[[models]]
+name = "gfs"
+label = "GFS"
+description = "NOAA GFS (operational NWP)"
+objective = "nwp"
+architecture = ""
+color = "#0b0b0b"
+marker = "h"
+filled = true
+
+[pairs]
+# Matched pairs that share an architecture and differ in objective (point-estimate, distributional).
+matched = [["aifs", "aifsens"], ["aurora15", "aurora15ens"], ["sfno", "fcn3"], ["atlas", "atlascrps"]]
+
+[cases]
+# The six temperature-extreme cases: start date, region (data/regions.json) and tail.
+temperature = [
+  ["20240110T000000Z", "pacific_northwest", "cold"],
+  ["20240406T000000Z", "northern_europe", "warm"],
+  ["20240821T000000Z", "australia_southeast", "warm"],
+  ["20250217T000000Z", "texas_south_central_us", "cold"],
+  ["20250627T000000Z", "southern_south_america", "cold"],
+  ["20260526T000000Z", "canada_prairies", "warm"],
+]
+# The three cyclones whose genesis is reported per member: name and start date.
+target_storms = [["DJOUNGOU", "20240213"], ["KRISTY", "20241019"], ["RAGASA", "20250916"]]
+
+[record]
+# Records set recently: the points beyond the local record of the first period but within the record of the second.
+# Models whose training ended by the first period have not seen such values there; models trained to the end of the
+# second have. Each entry: [[first year, last year], [first year, last year]].
+contrasts = [[[1979, 2017], [1979, 2022]], [[1979, 2015], [1979, 2023]]]
+
+[orders]
+# Row orders of individual outputs that differ from the registry order (kept so the stored files are reproduced).
+attribution_families = ["aifs", "aifsens", "graphcast", "aurora", "aurora15", "aurora15ens", "fengwu", "pangu", "fuxi",
+                        "sfno", "fcn3", "atlas", "atlascrps"]
+
+[screening]
+# Start dates of the original study and its extensions; routine dates of the 2024-2026 cohort must not repeat
+# them (date-selection protocol, Amendment 1).
+prior_study_dates = [
+  "2021-02-13", "2021-06-22", "2022-01-10", "2022-03-20", "2022-05-15", "2022-06-15",
+  "2022-07-20", "2022-09-15", "2022-09-25", "2022-10-20", "2022-12-23", "2023-01-15",
+  "2023-02-15", "2023-04-15", "2023-05-10", "2023-05-23", "2023-06-20", "2023-07-10",
+  "2023-08-15", "2023-09-10", "2023-10-15", "2023-11-10", "2024-01-05", "2024-01-25",
+  "2024-02-10", "2024-03-15", "2024-04-10", "2024-05-20", "2024-06-10", "2024-08-01",
+  "2024-09-05", "2024-10-15",
+]

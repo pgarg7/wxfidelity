@@ -4,9 +4,9 @@
 """
 import numpy as np
 
-from hmas.composite import SCHEMES7, W7, hmas_score
-from hmas.scores import activity_position, info_scores
-from hmas.stats import kendall_w
+from wxfidelity.composite import SCHEMES7, W7, hmas_score
+from wxfidelity.scores import activity_position, info_scores
+from wxfidelity.stats import kendall_w
 
 # Per-degree spectra of a truth with predictable fraction P(l): a conditional-mean forecast (Ef = C = P Ea) and an
 # ideal sampler (Ef = Ea, C = P Ea) have the same information but different activity (Theorem 1, Corollary 1).

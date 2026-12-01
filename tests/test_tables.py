@@ -4,10 +4,10 @@ import json
 import numpy as np
 import pytest
 
-from hmas.composite import SCHEMES7, W6, W7, hmas_score, pcs_scores
-from hmas.cyclones import gcd_deg, wind_filter
-from hmas.sfs import ceilings, pareto_front, sfi_from_ratio
-from hmas.validation import compare_json
+from wxfidelity.composite import SCHEMES7, W6, W7, hmas_score, pcs_scores
+from wxfidelity.cyclones import gcd_deg, wind_filter
+from wxfidelity.sfs import ceilings, pareto_front, sfi_from_ratio
+from wxfidelity.validation import compare_json
 
 
 def test_weights():
@@ -54,7 +54,7 @@ def test_compare_json(tmp_path):
 
 
 def test_thermal_wind_term_uses_the_snapshot_of_the_hmas_day():
-    from hmas.composite import components
+    from wxfidelity.composite import components
     t = {"family": "point", "SFI_u500": [1, 1, 1], "SII_u500": [1, 1, 1], "l_eff_u500": [1, 1, 1], "tau_d_hours": 36.0, "ASI": 0.9,
          "bal_divergence_rel_era5": [1.0, 1.0, 1.0], "bal_geostrophy_rel_era5": [1.0, 1.0, 1.0],
          "bal_snap_72_rel_era5": [1, 1, 0.4, 1], "bal_snap_120_rel_era5": [1, 1, 1.0, 1], "bal_snap_360_rel_era5": [1, 1, 2.0, 1]}
@@ -68,7 +68,7 @@ def test_thermal_wind_term_uses_the_snapshot_of_the_hmas_day():
 
 
 def test_attribution_chance_level_exact_and_conditional_tests():
-    from hmas.attribution import _n_arrangements, adjusted_share, chance_share, exact_tests, holm
+    from wxfidelity.attribution import _n_arrangements, adjusted_share, chance_share, exact_tests, holm
     assert chance_share(2, 13) == pytest.approx(1 / 12) and chance_share(4, 13) == pytest.approx(0.25)
     assert adjusted_share(0.25, 4, 13) == pytest.approx(0.0) and adjusted_share(1.0, 2, 13) == pytest.approx(1.0)
     obj = [0] * 8 + [1] * 5                                             # the paper's cohort: 8 point-estimate, 5 distributional
@@ -88,14 +88,14 @@ def test_attribution_chance_level_exact_and_conditional_tests():
 
 
 def test_eta_squared_of_noise_is_at_its_chance_level():
-    from hmas.attribution import chance_share, share
+    from wxfidelity.attribution import chance_share, share
     rng = np.random.default_rng(1); g2 = np.array([0] * 8 + [1] * 5); g4 = np.array([0] * 3 + [1] * 6 + [2] * 2 + [3] * 2)
     e2 = np.mean([share(rng.normal(size=13), g2) for _ in range(4000)]); e4 = np.mean([share(rng.normal(size=13), g4) for _ in range(4000)])
     assert e2 == pytest.approx(chance_share(2, 13), abs=0.01) and e4 == pytest.approx(chance_share(4, 13), abs=0.01)
 
 
 def test_hmas_reference_forecasts():
-    from hmas.composite.reference import energy_envelope_score, hmas, reference_components
+    from wxfidelity.composite.reference import energy_envelope_score, hmas, reference_components
     Ea = np.ones(360); P = np.full(360, 0.5)
     ref = reference_components(P, Ea, asi_conditional_mean=0.05, asi_era5=0.9)
     cm, sm, tr = ref["conditional_mean"], ref["ideal_sampler"], ref["era5"]
@@ -116,9 +116,9 @@ def test_hmas_reference_on_tables_and_a_forecast_missing_from_the_theory_tests(t
     built for different cohorts) is left out and named, instead of stopping the step."""
     import json
 
-    from hmas.composite import hmas_reference
-    from hmas.composite.hmas import COMPONENTS, W7, hmas_score
-    from hmas.config import config_from_dict
+    from wxfidelity.composite import hmas_reference
+    from wxfidelity.composite.hmas import COMPONENTS, W7, hmas_score
+    from wxfidelity.config import config_from_dict
     cfg = config_from_dict({"paths": {"results": str(tmp_path)}}); A, B = cfg.layout.aggregate_a, cfg.layout.aggregate_b
     A.mkdir(parents=True, exist_ok=True); B.mkdir(parents=True, exist_ok=True); cfg.layout.figures_a.mkdir(parents=True, exist_ok=True)
     days = [1, 3, 5, 7, 10, 15]; rng = np.random.default_rng(3); l = np.arange(360.0)
@@ -139,7 +139,7 @@ def test_hmas_reference_on_tables_and_a_forecast_missing_from_the_theory_tests(t
     (B / "theory_tests.json").write_text(json.dumps({"p_hat_source": ["sharp"], "energy": {
         "predicted_exact": pred, "ASI_of_predicted_curve": 0.05, "ASI_of_ERA5": 0.9,
         "measured": {"smooth": [0.98, 0.94, 0.86, 0.75, 0.6, 0.45], "sharp": [1.0] * 6, "gfs": [1.0, 1.0, 0.99, 0.99, 0.98, 0.97]}}}))
-    from hmas.pipeline import expected_nans
+    from wxfidelity.pipeline import expected_nans
     with expected_nans():                              # three forecasts: some correlations are undefined, as in any tiny cohort
         out = hmas_reference(cfg)
     assert out["left_out"] == ["stale"] and "stale" in capsys.readouterr().out
@@ -155,7 +155,7 @@ def test_hmas_reference_on_tables_and_a_forecast_missing_from_the_theory_tests(t
 
 
 def test_theory_test_helpers():
-    from hmas.theory_tests import asi, band_mean, calibrated_rmse_ratio, conditional_mean_energy
+    from wxfidelity.theory_tests import asi, band_mean, calibrated_rmse_ratio, conditional_mean_energy
     assert calibrated_rmse_ratio(10) == pytest.approx(np.sqrt(0.55)) and calibrated_rmse_ratio(1) == 1.0
     assert conditional_mean_energy(1.0, 0.54) == 1.0 and conditional_mean_energy(0.0, 0.54) == pytest.approx(0.46)   # the regression floor
     h = np.arange(0, 361, 6.0)

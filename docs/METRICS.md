@@ -6,8 +6,8 @@ area means use exact cell areas, w ∝ sin(φ + Δφ/2) − sin(φ − Δφ/2), 
 
 ## Spectral activity and information (per spherical-harmonic degree ℓ)
 
-Spectra come from torch-harmonics on the 721 × 1440 grid, truncated at degree 360 (`hmas.sphere.sht.Spectral`), and are
-**averaged over start dates before ratios are formed**:
+Spectra come from torch-harmonics on the 721 × 1440 grid, truncated at degree 360 (`wxfidelity.sphere.sht.Spectral`),
+and are **averaged over start dates before ratios are formed**:
 
 | Quantity | Definition |
 |---|---|
@@ -20,12 +20,12 @@ Spectra come from torch-harmonics on the 721 × 1440 grid, truncated at degree 3
 | Activity position | Q = (R − FI)/(1 − FI): 0 for the conditional mean, 1 for an ideal sampler |
 | Predictable fraction from member agreement | P̂(ℓ) = ⟨cov(f_i, f_j)⟩ / ⟨E_a⟩ (median over the five ensembles, clipped to [0, 0.999]) |
 
-Module: `hmas.scores.spectral` (`info_scores`, `activity_position`, `fit_position_sigma`).
+Module: `wxfidelity.scores.spectral` (`info_scores`, `activity_position`, `fit_position_sigma`).
 
 ## The Holistic Model Assessment Score (HMAS)
 
-HMAS is the weighted sum of seven components in [0, 1] (`hmas.composite.hmas`). Spectral components use U500 anomalies
-on degrees 1–200.
+HMAS is the weighted sum of seven components in [0, 1] (`wxfidelity.composite.hmas`). Spectral components use U500
+anomalies on degrees 1–200.
 
 | Component | Weight | Definition |
 |---|---|---|
@@ -48,10 +48,10 @@ on degrees 1–200.
   setting); `thermal_wind_snapshot_h` (120) is used where a day has no snapshot, or at every day when the setting is
   false.
 
-### What HMAS rewards (`hmas.composite.reference`)
+### What HMAS rewards (`wxfidelity.composite.reference`)
 
 Every component compares a forecast, as a single realisation, with ERA5, so HMAS measures realism, not forecast value.
-`hmas theory` writes three reference forecasts to `aggregate_b/hmas_reference.json` and
+`wxfidelity theory` writes three reference forecasts to `aggregate_b/hmas_reference.json` and
 `figures_a/table_hmas_reference_day{d}.csv`:
 
 | Reference | Components fixed by the theory | HMAS at day 5 in the paper |
@@ -78,7 +78,7 @@ definitions:
 It also gives the Fisher-z and leave-one-out versions of the SFI–PCS correlation, and the RMSE-rank / HMAS-rank
 correlation without the forecasts whose energy falls towards the regression floor (ASI below 0.5).
 
-## Balance (`hmas.scores.balance`)
+## Balance (`wxfidelity.scores.balance`)
 
 At 500 hPa between 30° and 60° latitude (both hemispheres), centred differences, each residual relative to ERA5 at the
 same valid time:
@@ -91,16 +91,16 @@ same valid time:
   `numerics.thermal_wind_temperature = "T"`); `"Tv"` uses the layer-mean virtual temperature instead.
 * hydrostatic residual (reported, not used in PCS: below 10⁻⁶ for every field on these levels)
 
-## Grid-point skill (`hmas.scores.gridpoint`)
+## Grid-point skill (`wxfidelity.scores.gridpoint`)
 
 RMSE, bias and uncentred ACC (against the climatology) in four latitude bands (global, 20–90° N, 20° S–20° N, 90–20° S);
 the Bonavita & Geer (2026) decomposition (FI, IE, NE, SDAF, SDAV, ACC, STDE); the lead at which NH-extratropical ACC
 falls to 0.6.
 
-## Extremes and tail calibration (`hmas.stages.events`, `hmas.stages.beta`)
+## Extremes and tail calibration (`wxfidelity.stages.events`, `wxfidelity.stages.beta`)
 
-Standardised anomalies z = ±(T − μ)/σ against the trend-aware 1990–2023 reference (`hmas prepare reference`); land
-points (≥ 50 % land) of 21 fixed regions (`hmas/data/regions.json`):
+Standardised anomalies z = ±(T − μ)/σ against the trend-aware 1990–2023 reference (`wxfidelity prepare reference`); land
+points (≥ 50 % land) of 21 fixed regions (`wxfidelity/data/regions.json`):
 
 * FI_tail = ⟨z_f z_a⟩ / ⟨z_a²⟩ on the observed tail z_a ≥ 2; α = 1 − FI_tail (the through-origin slope of the error on
   the observed exceedance); the binned α from 0.5σ bins of z_a between 0.75 and 3.75σ
@@ -112,7 +112,7 @@ points (≥ 50 % land) of 21 fixed regions (`hmas/data/regions.json`):
   skill score at 1, 5, 11 and 21 cells and frequency bias at 50 and 100 mm; out-of-record exceedances of the local
   1990–2023 record
 
-**Out-of-record temperatures, matched** (`hmas.stages.record` → `events_c/`, `hmas.aggregate.record` →
+**Out-of-record temperatures, matched** (`wxfidelity.stages.record` → `events_c/`, `wxfidelity.aggregate.record` →
 `aggregate_b/record_tables.json`). Where ERA5 is beyond the local record every imperfect forecast falls short,
 because those points are selected on the observed outcome. That alone says nothing about extrapolation. The test is
 a matched comparison: the error z_f − z_a at the points beyond the record against the error at points that are
@@ -131,9 +131,9 @@ smaller penalties, and no matching removes a difference in local predictability 
 
 **Which record.** By default the record is the reference's (1990–2023). A model has seen only the years it was
 trained on, so give each model its training years in the registry (`training_period = [first, last]`) and build the
-local records of those periods with `hmas prepare reference records --periods 1979-2015,1979-2023,...` (it reads
-ERA5 2 m temperature for the years of the periods, on the days the start dates need). `hmas record` then also writes
-the statistics for every period, and the table gains:
+local records of those periods with `wxfidelity prepare reference records --periods 1979-2015,1979-2023,...` (it reads
+ERA5 2 m temperature for the years of the periods, on the days the start dates need). `wxfidelity record` then also
+writes the statistics for every period, and the table gains:
 
 | Key | Meaning |
 |---|---|
@@ -146,20 +146,20 @@ kelvin, and as the mean over the daily leads (`*_lead_mean`: value, lower and up
 A physics-based forecast has no training range, so a penalty that AI forecasts share with it is not a failure to
 extrapolate. It is a fair control only if it is verified like the AI forecasts: a forecast that starts from another
 analysis carries that analysis's difference from ERA5 into every tail statistic. 90 % intervals are from the block
-jackknife over the start dates. `hmas record` reads the 2 m temperature of member m000 of every forecast (it needs
+jackknife over the start dates. `wxfidelity record` reads the 2 m temperature of member m000 of every forecast (it needs
 the forecast files, not only the cohort's diagnostics).
 
-## Shared error (`hmas.stages.consensus`, `hmas.aggregate.consensus`)
+## Shared error (`wxfidelity.stages.consensus`, `wxfidelity.aggregate.consensus`)
 
 From Gram matrices G_ij = ⟨e_i e_j⟩ of the daily errors (summed over dates):
 ECR = ⟨\|ē\|²⟩ / (⟨\|ē\|²⟩ + M⁻¹ Σ_m ⟨\|e_m − ē\|²⟩), ICC = (M·ECR − 1)/(M − 1), and the mean pairwise uncentred error
 correlation r_ij = G_ij / √(G_ii G_jj) by pair class (point–point, point–distributional, distributional–distributional,
 AI–GFS, AI–AI and the within-model reference m000–m001); the same per degree from error cross-spectra.
 
-**Shared error as energy** (`hmas.aggregate.shared_error` → `aggregate_b/shared_error.json`). A correlation divides
-the error two forecasts share by their total error, so a member's sampling noise lowers it: two perfect conditional
-means have error correlation 1, a conditional mean and a member 1/√2, two members ½, although all three pairs share
-exactly the unpredictable error U. With e_i = (h_i − μ) + ξ_i − ε:
+**Shared error as energy** (`wxfidelity.aggregate.shared_error` → `aggregate_b/shared_error.json`). A correlation
+divides the error two forecasts share by their total error, so a member's sampling noise lowers it: two perfect
+conditional means have error correlation 1, a conditional mean and a member 1/√2, two members ½, although all three
+pairs share exactly the unpredictable error U. With e_i = (h_i − μ) + ξ_i − ε:
 
 | Quantity | Value | Estimated by |
 |---|---|---|
@@ -173,17 +173,17 @@ them), the model's own systematic error (for a stochastic model G_ii′ minus th
 G_ii) and, for members, the noise G_ii − G_ii′. `combo_bound` is the error energy of the best fixed-weight combination
 of the AI forecasts (in sample and cross-validated over date blocks), an upper bound on U.
 
-## Ensembles (`hmas.stages.ensemble`, `hmas.aggregate.ensemble`)
+## Ensembles (`wxfidelity.stages.ensemble`, `wxfidelity.aggregate.ensemble`)
 
 Ensemble-mean RMSE for 2, 5 and 10 members, fair CRPS (Ferro 2013), spread/error ratio with the (M + 1)/M correction,
 rank-histogram flatness, and per degree the member information, member and ensemble-mean activity and P̂.
 
-**Ensemble means as forecasts** (`hmas.stages.ensmean`, `hmas.aggregate.ensmean` →
+**Ensemble means as forecasts** (`wxfidelity.stages.ensmean`, `wxfidelity.aggregate.ensmean` →
 `aggregate_b/ensemble_mean_tables.json`). A registry forecast named `<model>mean<M>` (for example `fcn3mean10`, added
 with `[[registry.add]]`, `objective = "point"`) is the mean of the members m000 … m(M−1) of the distributional model
-`<model>`. `hmas ensemble-mean` reads the members once per start date and writes the records of an ordinary forecast
-for the mean, so every table, HMAS and the report card include it. The mean of M members of a sampler estimates the
-conditional mean, the optimum of a point-estimate objective, so this changes what is estimated while the network and
+`<model>`. `wxfidelity ensemble-mean` reads the members once per start date and writes the records of an ordinary
+forecast for the mean, so every table, HMAS and the report card include it. The mean of M members of a sampler estimates
+the conditional mean, the optimum of a point-estimate objective, so this changes what is estimated while the network and
 its weights stay fixed:
 
 | Quantity of the mean of M members | Prediction |
@@ -198,17 +198,17 @@ the model has fewer than M members get no mean of that size; because several tab
 start date, give such a model a results folder with only its dates. In the cohort-level tables (class means,
 attribution) a mean counts as a point-estimate forecast, so keep the experiment in a results folder of its own.
 
-## Tropical cyclones (`hmas.stages.events`, `hmas.cyclones`)
+## Tropical cyclones (`wxfidelity.stages.events`, `wxfidelity.cyclones`)
 
 Depth retention (1010 − p_min,f)/(1010 − p_min,ERA5) of IBTrACS storms present at the start (first-pass tracker); genesis
 detection, stitching and matching as in [GENESIS_PROTOCOL.md](GENESIS_PROTOCOL.md), with five sensitivity settings.
 
 ## Feasibility and attribution
 
-* Spectral Feasibility Score (`hmas.sfs`): SFS = ⅓ [SFI(R_L) + SII(P̂) + I(τ)/I(1 day)], I(τ) = −½ Σ_{ℓ=1}^{200}
+* Spectral Feasibility Score (`wxfidelity.sfs`): SFS = ⅓ [SFI(R_L) + SII(P̂) + I(τ)/I(1 day)], I(τ) = −½ Σ_{ℓ=1}^{200}
   ln(1 − P̂(ℓ, τ)), with R_L = P̂ for a point-estimate objective and 1 for a distributional one; the Pareto front over the
   seven HMAS components and the probability of being non-dominated under perturbation.
-* Attribution (`hmas.attribution`): η² = SS_between / SS_total for the training objective (2 groups) and the architecture
+* Attribution (`wxfidelity.attribution`): η² = SS_between / SS_total for the training objective (2 groups) and the architecture
   family (4 groups) across the 13 AI models, with 20 000-permutation p-values. Also, for every diagnostic:
   * the chance level of η², (k − 1)/(n − 1) for k groups among n models (0.08 and 0.25 in the paper), and the adjusted
     share ε² = 1 − (1 − η²)(n − 1)/(n − k), which is zero on average when a grouping carries no information;
@@ -217,9 +217,9 @@ detection, stitching and matching as in [GENESIS_PROTOCOL.md](GENESIS_PROTOCOL.m
     p-values from permuting its labels within the groups of the other (36 and 10 080 arrangements in the paper);
   * Holm-adjusted p-values over the fourteen diagnostics of the paper's attribution table.
 
-## Tests of the theory without a fitted parameter (`hmas.theory_tests`)
+## Tests of the theory without a fitted parameter (`wxfidelity.theory_tests`)
 
-`hmas theory` writes `aggregate_b/theory_tests.json` (it needs at least one ensemble in the cohort):
+`wxfidelity theory` writes `aggregate_b/theory_tests.json` (it needs at least one ensemble in the cohort):
 
 | Block | Prediction | Compared with |
 |---|---|---|
@@ -229,13 +229,13 @@ detection, stitching and matching as in [GENESIS_PROTOCOL.md](GENESIS_PROTOCOL.m
 | `p_hat` | for a calibrated ensemble member skill equals member agreement; FI²/P̂ ≤ P | skill/agreement per band, and for Z500 the unpredictable energy against two upper bounds with their 90 % intervals: the best combination of the forecasts, and the average of the ensemble means (no member noise). Both checks bound P from below; nothing bounds it from above |
 | `information` | the SFS information term counting each degree once (the paper) or each of its 2ℓ + 1 orders | both, for three values of the clip |
 
-## Uncertainty (`hmas.stats`)
+## Uncertainty (`wxfidelity.stats`)
 
 Every interval over start dates is a delete-one-block jackknife over the dates in time order (blocks of 3), θ̂ ± t·SE_jack
-with t the 0.95 quantile of Student's t on (blocks − 1) degrees of freedom (`hmas.stats.t95`; 1.833 for the paper's ten
-blocks, stored as `jackknife_quantile` in `model_tables.json`), for means (`hmas.stats.mean_ci90`) and for ratio
-statistics (`hmas.stats.jackknife_ci90`) alike; all intervals are 90 %. With ten blocks a percentile moving-block
-bootstrap covers about 80–85 % for a nominal 90 %, so it is not used for intervals.
+with t the 0.95 quantile of Student's t on (blocks − 1) degrees of freedom (`wxfidelity.stats.t95`; 1.833 for the
+paper's ten blocks, stored as `jackknife_quantile` in `model_tables.json`), for means (`wxfidelity.stats.mean_ci90`) and
+for ratio statistics (`wxfidelity.stats.jackknife_ci90`) alike; all intervals are 90 %. With ten blocks a percentile
+moving-block bootstrap covers about 80–85 % for a nominal 90 %, so it is not used for intervals.
 
 ## Shorter forecasts
 

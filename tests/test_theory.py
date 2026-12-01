@@ -202,6 +202,6 @@ def test_jackknife_coverage_needs_the_t_quantile():
     bx = x.reshape(reps, nd // blk, blk).sum(2); by = y.reshape(reps, nd // blk, blk).sum(2)
     jk = (sx[:, None] - bx) / (sy[:, None] - by); g = nd // blk
     se = np.sqrt((g - 1) / g * ((jk - jk.mean(1, keepdims=True)) ** 2).sum(1)); true = 4.0 / (0.6 * 4.0 + 4.0)
-    from hmas.stats import t95
+    from wxfidelity.stats import t95
     cover = lambda q: np.mean(np.abs(full - true) <= q * se)
     assert cover(t95(9)) == pytest.approx(0.90, abs=0.012) and cover(1.6448536) < 0.875

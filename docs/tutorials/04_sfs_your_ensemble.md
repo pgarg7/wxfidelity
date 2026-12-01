@@ -17,7 +17,7 @@ SFS averages SFI, the SII ceiling and the predictable information relative to da
 ([docs/METRICS.md](../METRICS.md)).
 
 P is estimated from a calibrated ensemble by member agreement: P̂(ℓ) = ⟨cov(f_i, f_j)⟩ / E_a(ℓ), the between-member
-covariance over the truth's energy. The paper uses the median P̂ of its five ensembles (`hmas sfs`, the
+covariance over the truth's energy. The paper uses the median P̂ of its five ensembles (`wxfidelity sfs`, the
 `sfs_pareto_*` tables). This tutorial uses **one** ensemble's own P̂.
 
 ## From the tables
@@ -25,7 +25,7 @@ covariance over the truth's energy. The paper uses the median P̂ of its five en
 After the ensemble stage has run for your ensemble (it writes P̂ for every model with ≥ 2 members):
 
 ```bash
-hmas --config hmas_demo/hmas.toml sfs --ensemble sampler
+wxfidelity --config wxfidelity_demo/wxfidelity.toml sfs --ensemble sampler
 ```
 
 This writes two files:
@@ -40,7 +40,7 @@ The other variable is `--var z500`.
 You can also compute the ceilings directly, without running any stage:
 
 ```python
-from hmas.sfs import predictable_fraction, feasibility
+from wxfidelity.sfs import predictable_fraction, feasibility
 
 # cov_between, E_a: (n_days, n_degrees) date means of the between-member covariance spectrum and the truth's
 # anomaly energy spectrum (spherical-harmonic degrees 0..359)
@@ -57,5 +57,5 @@ demo:
 - **SII ceiling at day 5:** within 0.08 of the truth's.
 - **Objectives compared:** the distributional SFS is never below the point SFS.
 
-On the paper's FCN3 ensemble (`hmas sfs --ensemble fcn3`), day 5 gives SFI_point 0.38, SII 0.783, SFS_point 0.456 and
-SFS_distributional 0.662. The median over the five ensembles reproduces the paper's `sfs_pareto` ceilings exactly.
+On the paper's FCN3 ensemble (`wxfidelity sfs --ensemble fcn3`), day 5 gives SFI_point 0.38, SII 0.783, SFS_point 0.456
+and SFS_distributional 0.662. The median over the five ensembles reproduces the paper's `sfs_pareto` ceilings exactly.

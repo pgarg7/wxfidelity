@@ -2,7 +2,7 @@
 import numpy as np
 import pytest
 
-from hmas.stages._leads import check_prefix, pad
+from wxfidelity.stages._leads import check_prefix, pad
 
 
 def test_check_prefix():
@@ -26,21 +26,21 @@ def test_pad_records_to_the_era5_axis():
 
 
 def test_components_keep_missing_values_missing():
-    from hmas.composite.hmas import _cap, pcs_scores
+    from wxfidelity.composite.hmas import _cap, pcs_scores
     assert np.isnan(_cap(float("nan"))) and _cap(1.7) == 1.0 and _cap(-0.2) == 0.0 and _cap(0.4) == 0.4
     assert all(np.isnan(x) for x in pcs_scores([1.0, float("nan"), 1.0]))
     assert pcs_scores([1, 1, 1]) == (0.5, 1.0)
 
 
 def test_shared_error_leaves_out_forecasts_without_the_day():
-    from hmas.aggregate.consensus import ecr_from_gram, mean_r
+    from wxfidelity.aggregate.consensus import ecr_from_gram, mean_r
     G = np.array([[1.0, 0.5, np.nan], [0.5, 1.0, np.nan], [np.nan, np.nan, np.nan]])
     assert ecr_from_gram(G, [0, 1, 2]) == pytest.approx(ecr_from_gram(G[:2, :2], [0, 1]))
     assert mean_r(G, [(0, 1), (0, 2)]) == pytest.approx(0.5) and np.isnan(mean_r(G, [(0, 2)]))
 
 
 def test_acc_horizon_of_a_shorter_forecast():
-    from hmas.aggregate.per_date import horizon
+    from wxfidelity.aggregate.per_date import horizon
     days = list(range(1, 16))
     full = np.linspace(1, 0.2, 15)
     assert np.isfinite(horizon(full, days))

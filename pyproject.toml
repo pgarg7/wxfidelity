@@ -3,9 +3,9 @@ requires = ["setuptools>=64", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hmas"
+name = "wxfidelity"
 dynamic = ["version"]
-description = "Holistic Model Assessment (HMAS) of AI weather forecasts: the analysis and figures of Garg et al., Communications Earth & Environment."
+description = "Fidelity diagnostics for AI weather forecasts, beyond RMSE: the analysis and figures of Garg et al., Communications Earth & Environment."
 readme = "README.md"
 requires-python = ">=3.11"
 license = { text = "MIT" }
@@ -14,7 +14,7 @@ authors = [
 ]
 keywords = [
     "weather", "forecast", "verification", "machine-learning", "spherical-harmonics",
-    "atmospheric-science", "metrics", "HMAS",
+    "atmospheric-science", "metrics", "diagnostics", "fidelity", "HMAS",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -35,26 +35,26 @@ remote = ["fsspec>=2023.1", "s3fs>=2023.1"]
 figures = ["matplotlib>=3.8", "pillow>=10"]
 # data preparation from public sources (ARCO-ERA5, CMORPH, Natural Earth, fonts) and the date screening
 prepare = ["requests>=2.31", "numcodecs>=0.12", "scipy>=1.11", "netCDF4>=1.6"]
-# hmas convert: model output in xarray-readable form (zarr format 2 or 3, netCDF) and GRIB (GFS, IFS) -> HMAS forecast files
+# wxfidelity convert: model output in xarray-readable form (zarr format 2 or 3, netCDF) and GRIB (GFS, IFS) -> wxfidelity forecast files
 convert = ["xarray>=2025.1", "zarr>=3", "netCDF4>=1.6", "cfgrib>=0.9.10", "eccodes>=2.37"]
 dev = ["pytest>=7"]
-all = ["hmas[stages,remote,figures,prepare,convert,dev]"]
+all = ["wxfidelity[stages,remote,figures,prepare,convert,dev]"]
 
 [project.scripts]
-hmas = "hmas.cli:main"
+wxfidelity = "wxfidelity.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/pgarg7/HMAS"
-Issues = "https://github.com/pgarg7/HMAS/issues"
+Homepage = "https://github.com/pgarg7/wxfidelity"
+Issues = "https://github.com/pgarg7/wxfidelity/issues"
 
 [tool.setuptools.dynamic]
-version = { attr = "hmas._version.__version__" }
+version = { attr = "wxfidelity._version.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-hmas = ["py.typed", "data/*.toml", "data/*.json", "prepare/PROTOCOL.md"]
+wxfidelity = ["py.typed", "data/*.toml", "data/*.json", "prepare/PROTOCOL.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
@@ -62,5 +62,5 @@ markers = [
     "torch: needs torch and torch-harmonics (the [stages] extra)",
     "gpu: needs a CUDA GPU",
     "slow: long Monte Carlo checks",
-    "parity: compares with stored results of the paper (set HMAS_PARITY_DIR)",
+    "parity: compares with stored results of the paper (set WXFIDELITY_PARITY_DIR)",
 ]

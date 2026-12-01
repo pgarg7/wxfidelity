@@ -1,0 +1,27 @@
+# Example settings (copy to wxfidelity.toml). Only the keys that differ from wxfidelity/data/defaults.toml are needed.
+
+[paths]
+results = "/data/wxfidelity/results"              # stage outputs and tables
+reference = "/data/wxfidelity/ref"                # era5_static.nc, t2m_reference/, ibtracs.csv, cmorph/, clim/
+era5 = "/data/wxfidelity/era5"                    # per-start-date ERA5 files (see docs/DATA.md)
+fonts = "/data/wxfidelity/fonts"                  # wxfidelity prepare fonts
+natural_earth = "/data/wxfidelity/natural_earth"  # wxfidelity prepare natural-earth
+
+[forecasts]
+url = "/data/wxfidelity/forecasts"                # or "s3://<bucket>/<prefix>" with the [remote] extra
+template = "{model}/{model}_{init}_{member}.nc"
+# storage_options = {profile = "<aws profile>"}
+# overrides = {gfs = {url = "/data/wxfidelity/gfs"}}
+
+[era5]
+verification = "${paths.era5}/verification/era5_verif_{init}.nc"
+tc_surface = "${paths.era5}/tc_surface/era5_tc_{init}.nc"
+balance = "${paths.era5}/balance/era5_balance_{init}.nc"
+climatology = "${paths.reference}/clim/{var}.nc"
+
+[numerics]
+device = "cuda:0"
+# thermal_wind_temperature = "Tv"         # virtual temperature (differs from the paper's numbers)
+
+# [registry]
+# file = "my_cohort.toml"                 # your own forecasts, start dates and cases (format of data/paper.toml)

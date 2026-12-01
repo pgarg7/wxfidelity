@@ -12,9 +12,9 @@ must be identical in a forecast and in its ERA5 files.
 | ERA5 reanalysis | Copernicus Climate Data Store, or the public ARCO-ERA5 store (`gs://gcp-public-data-arco-era5`) | verification, references |
 | WeatherBench 2 climatology, 1990–2019, 6-hourly | WeatherBench 2 (public) | anomalies (ACC, spectra), climatological-mean KE |
 | IBTrACS v04r01 (`ibtracs.since1980.list.v04r01.csv`) | NOAA NCEI | cyclones |
-| CMORPH v1.0 ADJ daily 0.25° | NOAA NCEI (`hmas prepare cmorph`) | rainfall |
-| ERA5 2 m temperature 1990–2023, hourly | ARCO-ERA5 (`hmas prepare reference`) | trend-aware T2M reference |
-| Natural Earth 5.1.2, Liberation Sans 2.1.5 | `hmas prepare natural-earth`, `hmas prepare fonts` | figures |
+| CMORPH v1.0 ADJ daily 0.25° | NOAA NCEI (`wxfidelity prepare cmorph`) | rainfall |
+| ERA5 2 m temperature 1990–2023, hourly | ARCO-ERA5 (`wxfidelity prepare reference`) | trend-aware T2M reference |
+| Natural Earth 5.1.2, Liberation Sans 2.1.5 | `wxfidelity prepare natural-earth`, `wxfidelity prepare fonts` | figures |
 | GFS forecasts | NOAA Open Data Dissemination | NWP baseline |
 | AI model checkpoints | public (see the paper's model table) | the forecasts |
 
@@ -39,10 +39,10 @@ One netCDF file per forecast member, at `{url}/{template}` with `template = "{mo
 
 The paper's forecasts were produced with Earth2Studio 0.12.1rc0; producing forecasts is outside this package.
 
-### Converting your forecasts (`hmas convert`, the `[convert]` extra)
+### Converting your forecasts (`wxfidelity convert`, the `[convert]` extra)
 
-`hmas convert SOURCE... --model NAME` writes these files from anything xarray reads. Check the result with
-`hmas validate NAME`.
+`wxfidelity convert SOURCE... --model NAME` writes these files from anything xarray reads. Check the result with
+`wxfidelity validate NAME`.
 
 **Sources:** zarr stores (format 2 or 3, local or remote), netCDF files, and GRIB files read with cfgrib, such as
 GFS or IFS with one file per lead.
@@ -95,10 +95,10 @@ precipitation).
 
 ## ERA5 per start date (`[era5]`)
 
-`hmas prepare era5 --inits ...` builds the three per-start-date files from the public ARCO-ERA5 raw daily files (the
-sources recorded in the paper's files; the rebuilt balance file of 2024-01-10 is identical to the paper's; the
-verification and cyclone-surface files use the same reader), and
-`hmas prepare climatology --inits ...` fills the climatology files for those start dates' days of year from WeatherBench 2.
+`wxfidelity prepare era5 --inits ...` builds the three per-start-date files from the public ARCO-ERA5 raw daily files
+(the sources recorded in the paper's files; the rebuilt balance file of 2024-01-10 is identical to the paper's; the
+verification and cyclone-surface files use the same reader), and `wxfidelity prepare climatology --inits ...` fills the
+climatology files for those start dates' days of year from WeatherBench 2.
 
 | Setting | File | Content |
 |---|---|---|
@@ -111,17 +111,17 @@ verification and cyclone-surface files use the same reader), and
 
 | File or folder | Made by | Used by |
 |---|---|---|
-| `era5_static.nc` (`lsm`, 721 × 1440, `latitude` from 90°) | `hmas prepare static` (ERA5 land-sea mask) | extremes, maps, cyclone genesis, screening |
-| `t2m_reference/d{doy:03d}_h{HH}.npz` (`a`, `b`, `centre_year`, `sigma`, `tmin`, `tmax`) | `hmas prepare reference` | extremes, tail calibration, maps, screening |
-| `t2m_moments/` | `hmas prepare reference moments` | the reference step |
-| `t2m_records/d{doy:03d}_h{HH}.npz` (`periods`, `tmin`, `tmax`) | `hmas prepare reference records --periods ...` | optional: local records over other periods of years (e.g. the models' training periods) for `hmas record` |
+| `era5_static.nc` (`lsm`, 721 × 1440, `latitude` from 90°) | `wxfidelity prepare static` (ERA5 land-sea mask) | extremes, maps, cyclone genesis, screening |
+| `t2m_reference/d{doy:03d}_h{HH}.npz` (`a`, `b`, `centre_year`, `sigma`, `tmin`, `tmax`) | `wxfidelity prepare reference` | extremes, tail calibration, maps, screening |
+| `t2m_moments/` | `wxfidelity prepare reference moments` | the reference step |
+| `t2m_records/d{doy:03d}_h{HH}.npz` (`periods`, `tmin`, `tmax`) | `wxfidelity prepare reference records --periods ...` | optional: local records over other periods of years (e.g. the models' training periods) for `wxfidelity record` |
 | `ibtracs.csv` | IBTrACS since-1980 CSV (two header rows) | cyclones, date selection |
-| `cmorph/cmorph_YYYYMMDD.nc` | `hmas prepare cmorph` | rainfall, screening |
-| `regions.json` (optional) | the packaged `hmas/data/regions.json` is used otherwise | extremes |
+| `cmorph/cmorph_YYYYMMDD.nc` | `wxfidelity prepare cmorph` | rainfall, screening |
+| `regions.json` (optional) | the packaged `wxfidelity/data/regions.json` is used otherwise | extremes |
 
 ## Results from earlier runs
 
-`hmas tables` and `hmas figures` need only the per-file records (and `hmas figures` only the tables), so anyone with
-the deposited reduced diagnostics of the paper can rebuild every table and figure without the forecasts: point
-`paths.results` at a folder that contains `run_a/`, `events_a/`, `events_b/`, `ensemble_a/`, `consensus_a/`,
+`wxfidelity tables` and `wxfidelity figures` need only the per-file records (and `wxfidelity figures` only the tables),
+so anyone with the deposited reduced diagnostics of the paper can rebuild every table and figure without the forecasts:
+point `paths.results` at a folder that contains `run_a/`, `events_a/`, `events_b/`, `ensemble_a/`, `consensus_a/`,
 `genesis_a/tracks/` and `maps_a/` (see [OUTPUTS.md](OUTPUTS.md)).

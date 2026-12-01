@@ -1,23 +1,23 @@
 """One forecast's report card: every score of the paper for that forecast, placed against the rest of the cohort.
 
-    python examples/03_report_card.py [DIR] [MODEL]      # default ./hmas_demo and mymodel (after examples 01 and 02)
+    python examples/03_report_card.py [DIR] [MODEL]      # default ./wxfidelity_demo and mymodel (after examples 01, 02)
 
 Writes <results>/reports/MODEL/report.md (HMAS and rank, the seven components, skill, activity and information,
 balance and energy, extremes, ensemble scores, shared error with every other forecast, cyclones, the Pareto position),
 report.json (the same numbers) and five figures. It reads only the tables, so it works on any results folder; on the
 paper's deposited diagnostics:
 
-    hmas --config paper.toml report fcn3          # or any of the 14 forecasts; --day 3|5|15
+    wxfidelity --config paper.toml report fcn3    # or any of the 14 forecasts; --day 3|5|15
 """
 import sys
 from pathlib import Path
 
-from hmas import load_config
-from hmas.report import collect, write_report
+from wxfidelity import load_config
+from wxfidelity.report import collect, write_report
 
-root = Path(sys.argv[1] if len(sys.argv) > 1 else "hmas_demo")
+root = Path(sys.argv[1] if len(sys.argv) > 1 else "wxfidelity_demo")
 model = sys.argv[2] if len(sys.argv) > 2 else "mymodel"
-cfg = load_config(root / ("hmas_mymodel.toml" if model == "mymodel" else "hmas.toml"))
+cfg = load_config(root / ("wxfidelity_mymodel.toml" if model == "mymodel" else "wxfidelity.toml"))
 
 path = write_report(cfg, model, day=5)                 # report.md, report.json, components/spectra/skill/... .png
 print(path.read_text())
