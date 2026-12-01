@@ -206,8 +206,8 @@ Both need the forecast files (not only a cohort's diagnostics). Worked example: 
    their difference (`penalty`; 0 means no additional shortfall beyond the record). To test each model beyond the
    record of the years it was trained on, give it `training_period = [first, last]` in the registry and run
    `hmas prepare reference records --periods FIRST-LAST,...` before `hmas record` (about 0.1 GB of public ERA5 data
-   per calendar day and period span; ask first, rule 1). The table then has `training` and `recent` as well
-   (docs/METRICS.md).
+   per calendar day read and 6 MB of disk per day of year and period; `--dry-run` gives both; ask first, rule 1).
+   The table then has `training` and `recent` as well (docs/METRICS.md).
 
 ## How to tell it worked
 
