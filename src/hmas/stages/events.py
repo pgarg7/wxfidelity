@@ -79,6 +79,15 @@ class Context:
             mu = r["a"].astype(np.float64) + r["b"].astype(np.float64) * (valid.year - int(r["centre_year"]))
             return mu, r["sigma"].astype(np.float64), r["tmin"].astype(np.float64), r["tmax"].astype(np.float64)
 
+    def t2m_records(self, valid: dt.datetime):
+        """Local records over other periods of years (``hmas prepare reference records``): (periods (P, 2), tmin, tmax
+        (P, lat, lon)) at a valid time, or None when there is no such file."""
+        path = self.ref / "t2m_records" / f"d{valid.timetuple().tm_yday:03d}_h{valid.hour:02d}.npz"
+        if not path.exists():
+            return None
+        with np.load(path) as r:
+            return r["periods"].astype(int), r["tmin"].astype(np.float64), r["tmax"].astype(np.float64)
+
     @property
     def tracks(self):
         if self._tracks is None:

@@ -13,9 +13,11 @@ The analysis of the revised paper. Definitions change, so scores are not compara
   EES is the tail information 1 − α of 2 m temperature (warm and cold, 21 land regions, trend-aware reference) instead of
   a conditional-RMSE ratio; PCS uses balance residuals relative to ERA5 (geostrophy, divergence, thermal wind) instead of
   correlations; ASI excludes lead 0. A missing component makes HMAS undefined (no renormalisation).
-- Area weights are exact cell areas; uncertainty uses a moving-block bootstrap and a block jackknife over start dates.
-  Jackknife intervals use the Student-t quantile for (blocks − 1) degrees of freedom (1.833 for ten blocks) instead of
-  the normal 1.645, which made them 11 % too narrow; point values are unchanged.
+- Area weights are exact cell areas. Every 90 % interval over start dates is a delete-one-block jackknife with the
+  Student-t quantile for (blocks − 1) degrees of freedom (1.833 for ten blocks), for means as for ratio statistics
+  (`hmas.stats.mean_ci90`, `jackknife_ci90`). The percentile moving-block bootstrap used before for plain means (RMSE,
+  ACC, ASI, tail information) covers about 80–85 % for a nominal 90 % with ten blocks, and the normal quantile 1.645
+  made jackknife intervals 11 % too narrow; point values are unchanged.
 - The Error Consensus Ratio is computed from error Gram matrices with the ICC and pair-class error correlations, also per
   degree.
 - The thermal-wind term of PCS uses the snapshot of the HMAS day (72, 120 or 360 h) instead of the 120 h snapshot at
@@ -45,6 +47,21 @@ The analysis of the revised paper. Definitions change, so scores are not compara
   `aggregate_b/record_tables.json`): the error where ERA5 is beyond the local record against the error at equally
   anomalous points within it, and how often each forecast itself is beyond the record. Drawn as
   `supp_s22_record_matched` (Supplementary Fig. S17, Table S10).
+- Records of each model's training period (`training_period` in the registry, `hmas prepare reference records`,
+  `[record] contrasts`): `hmas record` also tests each model beyond the local record of the years it was trained on,
+  with a physics-based forecast at the same records as the control, and compares models that have and have not seen
+  the records set in a given span of years. The comparison points can also be matched within start dates, and cells
+  that lie in two regions are counted once. Class means are given per lead, as the mean over the leads, and in kelvin.
+- The bound on the unpredictable error from the best combination of the forecasts has a 90 % interval, and a tighter
+  bound uses the ensemble means of the stochastic models, which carry no member noise (`combo_bound` in
+  `aggregate_b/shared_error.json`; `theory_tests.json`).
+- Figures: `supp_s22_record_matched` shows the training-period records and the records set after training ended;
+  `supp_rain_wind` shows both rainfall thresholds; `supp_tc` uses member m000 for storm depth and marks ERA5 through
+  the same detector; correlations between HMAS components carry Fisher intervals; `main_fig7_tails`, `supp_rain_wind` and
+  `supp_s22_record_matched` also draw a forecast verified against its own analysis when that table is present. Two optional tables, written by
+  the paper's scripts and not by this package, add to them when present in `aggregate_b/`: `gfs_verification.json`
+  (a forecast verified against its own analysis) and `rain_tables.json` (rainfall with the amount bias removed and a
+  baseline).
 - Example 6 and Tutorial 6 run both on the demo, whose 2 m temperature records now vary in space (2 to 3.5σ) so that
   it has points beyond the record; every other demo file is unchanged.
 - Attribution: the chance level of η² and the adjusted share, the exact p-value of the objective, each grouping

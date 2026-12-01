@@ -658,24 +658,40 @@ def fig7_tails():
     lim = fit(xa + ya, pad=0.04); ax.plot(lim, lim, color=AXC, linewidth=0.6, zorder=1); ax.set_xlim(lim); ax.set_ylim(lim); ax.set_aspect("equal")
     ax.set_xlabel("1 − FI on the observed tail"); ax.set_ylabel("Binned attenuation α")
     P.panel(ax, "a", "α = 1 − FI")
-    side_key(fig, 3.4, 4.6, 3.7, 1.85)
+    kax = side_key(fig, 3.4, 4.6, 3.7, 1.85)
+    gv = A.parent / "aggregate_b" / "gfs_verification.json"          # GFS against its own analysis (scripts/gfs_own_analysis.py), when present
+    OWN = json.load(open(gv))["variants"]["own_debiased"] if gv.exists() else None
+    own_kw = dict(GFS_OWN) | {"markersize": 2.2}
+    if OWN is not None:                                              # its entry under GFS in the second column of the key
+        step = min(FS["key"] * 1.5, 1.85 * 72 / 9.0); x0 = 3.7 * 72 / 2; y = 9.0 * step
+        kax.add_line(Line2D([x0 + 3, x0 + 19], [y, y], **{k: v for k, v in GFS_OWN.items() if not k.startswith("marker")}))
+        kax.add_line(Line2D([x0 + 11], [y], linestyle="none", **{k: v for k, v in GFS_OWN.items() if k.startswith("marker")}))
+        kax.text(x0 + 23, y, "GFS, against its own analysis", fontsize=FS["key"], va="center", ha="left", color=INK)
     BT = json.load(open(A.parent / "aggregate_b" / "beta_tables.json"))["tables"]      # forecast-selected tail calibration (events_b)
     for r_, (key_, ylab) in enumerate((("alpha_obs", "Attenuation α"), ("beta", "Tail calibration β"))):
         if key_ == "beta":
             Y = {(sign, m): np.array(BT[m][f"t2m_{sign}_beta_fc"]) for sign in ("warm", "cold") for m in S.ORDER}
         else:
             Y = {(sign, m): np.array(T[f"{m}/m000"][f"t2m_{sign}_all_regions_{key_}"]) for sign in ("warm", "cold") for m in S.ORDER}
-        yl = fit(list(Y.values()), pad=0.04, include=[1.0] if key_ == "beta" else [])
+        YO = {}
+        if OWN is not None:
+            YO = {sign: np.array(OWN[f"t2m_{sign}_beta_fc"] if key_ == "beta" else OWN[f"t2m_{sign}_all_regions_alpha_obs"]) for sign in ("warm", "cold")}
+        yl = fit(list(Y.values()) + list(YO.values()), pad=0.04, include=[1.0] if key_ == "beta" else [])
         for c, (sign, (cname, ms_)) in enumerate([(sg, cl) for sg in ("warm", "cold") for cl in CLASSES]):
             ax = ax_in(fig, 0.6 + c * 1.6 + (0.18 if c >= 2 else 0.0), 2.45 - r_ * 1.9, 1.45, 1.45)
             if key_ == "beta":
                 ref_line(ax, 1.0)
             for m in list(ms_) + ["gfs"]:
                 ax.plot(days, Y[(sign, m)], **P.mst(m, 2.2))
+            if YO:
+                ax.plot(days, YO[sign], zorder=3, **own_kw)
             if c % 2 == 0:
                 for m in S.ORDER:
                     for d, v in zip(days, Y[(sign, m)]):
                         rows.append({"panel": f"{key_}_{sign}", "model": m, "day": int(d), key_: round(float(v), 4)})
+                if YO:
+                    for d, v in zip(days, YO[sign]):
+                        rows.append({"panel": f"{key_}_{sign}", "model": "gfs, against its own analysis", "day": int(d), key_: round(float(v), 4)})
             ax.set_ylim(*yl); ax.set_xlim(0.6, 10.4); ax.set_xticks([1, 4, 7, 10])
             if r_ == 0:
                 no_x(ax)
@@ -738,9 +754,9 @@ def fig8_triptych(day=5):
     x0b, wb_, hb_ = 2.62, 2.3, 1.45
     ax = ax_in(fig, x0b, 3.95, wb_, hb_); ax.axis("off"); Wp, Hp = wb_ * 72, hb_ * 72; ax.set_xlim(0, Wp); ax.set_ylim(Hp, 0)
     levers = [("Loss", [("MSE", 0), ("MAE", 0), ("NLL", 0), ("CRPS (sp+spec)", 1), ("afCRPS", 0), ("score matching", 0)]),
-              ("Data", [("ERA5", 0), ("ERA5 + oper.", 1), ("+ synthetic", 0)]),
-              ("Training", [("single-step", 0), ("short rollout", 0), ("long rollout", 1)]),
-              ("Architecture", [("ViT", 0), ("GNN", 0), ("SFNO", 0), ("hybrid GNN-T", 1), ("DiT", 0)])]
+              ("Data", [("ERA5", 1), ("ERA5 + oper.", 0), ("+ synthetic", 0)]),
+              ("Training", [("single-step", 0), ("short rollout", 1), ("long rollout", 0)]),
+              ("Architecture", [("ViT", 0), ("GNN", 0), ("SFNO", 1), ("hybrid GNN-T", 0), ("DiT", 0)])]
     fs_t = FS["key"]; th_ = 10.5; row_h = 13.0; pad_t = 3.0; gap_t = 2.2; y = 2.0
     x_t0 = max(V4._tw(nm, fs_t) for nm, _ in levers) + 6.0
     for name, opts in levers:
@@ -773,7 +789,7 @@ def fig8_triptych(day=5):
     for (p0, p1), row in zip(pairs, M):
         for a, dv in zip(RADAR_AXES, row):
             rows.append({"panel": "c", "pair": f"{p0}->{p1}", "axis": a, "delta": float(dv)})
-    P.panel(ax, "c", "Objective changed alone", x=-0.16)
+    P.panel(ax, "c", "Change within matched pairs", x=-0.16)
     # ---------------------------------------------------------------- d: feasibility from P-hat, as a dot plot
     # headline (median P-hat) as a large marker, filled = point-estimate optimum, hollow = distributional optimum; the value from
     # each of the five ensembles' own P-hat as small dots in that ensemble's colour (no bars: journal display-item policy)
@@ -800,7 +816,7 @@ def fig8_triptych(day=5):
     ax.set_yticks(range(len(bars))); ax.set_yticklabels([b_[0] for b_ in bars]); ax.set_ylim(len(bars) - 0.4, -0.6)
     ax.get_yticklabels()[-1].set_weight("bold"); ax.tick_params(axis="y", length=0); ax.spines["left"].set_visible(False)
     ax.set_xlim(0, 1.0); ax.set_xticks([0, 0.5, 1.0])
-    P.panel(ax, "d", "Feasibility before training", x=-0.62)
+    P.panel(ax, "d", "Reference values from P̂", x=-0.62)
     # ---------------------------------------------------------------- e: observed (SFI, PCS) front
     ax = ax_in(fig, 5.72, 2.78, 1.38, 0.82)
     fr = sorted(SP["pareto_front_SFI_PCS"], key=lambda m: H[m]["SFI"])
@@ -850,7 +866,7 @@ def fig8_triptych(day=5):
                     [("marker", dict(marker="o", s=22, color=INK, linewidths=0.8), "Point-estimate optimum"),
                      ("marker", dict(marker="o", s=22, facecolors="white", edgecolors=INK, linewidths=0.8), "Distributional optimum"),
                      ("marker", dict(marker="|", s=55, linewidths=0.9, color="#777777"), "From one ensemble"),
-                     ("line", FRONT_KW, "Front"), ("line", CEIL_KW, "Point-estimate SFI ceiling")]])
+                     ("line", FRONT_KW, "Front"), ("line", CEIL_KW, "SFI of the point-estimate optimum")]])
     save(fig, "main_fig8_triptych", rows)
 
 
@@ -961,14 +977,12 @@ def supp_s3_hmas_corr(day=5):
     H = json.load(open(A / "hmas_tables.json")); R = {r["model"]: r for r in H[str(day)]["rows"]}
     X = {c: np.array([R[m][c] for m in S.ORDER]) for c in COMP}
     pairs = [("SFI", "PCS"), ("l_eff", "PCS"), ("SFI", "ASI"), ("SII", "EES"), ("tau_d", "EES"), ("SFI", "SII")]
-    FH = 4.95; fig = fig_in(FH); rows = []; rng = np.random.default_rng(5)
+    FH = 4.95; fig = fig_in(FH); rows = []
     axes = grid(fig, 0.6, 0.98, 1.8, 1.55, 3, 2, 0.58, 0.62)
     sg = lambda v: f"{v:+.2f}".replace("-", "−")
     for q, ((a, b), ax) in enumerate(zip(pairs, axes)):
-        x, y = X[a], X[b]; r = np.corrcoef(x, y)[0, 1]; bs = []
-        for _ in range(4000):
-            ix = rng.integers(0, len(x), len(x)); bs.append(np.corrcoef(x[ix], y[ix])[0, 1])
-        lo, hi = np.nanpercentile(bs, [5, 95])
+        x, y = X[a], X[b]; r = np.corrcoef(x, y)[0, 1]
+        z_, se_ = np.arctanh(r), 1 / np.sqrt(len(x) - 3); lo, hi = np.tanh(z_ - 1.6448536 * se_), np.tanh(z_ + 1.6448536 * se_)      # Fisher
         for m, xx, yy in zip(S.ORDER, x, y):
             ax.scatter([xx], [yy], **(P.sct(m, 20) | {"zorder": 4}))
         ax.set_xlim(*fit([x], pad=0.09)); ax.set_ylim(*fit([y], pad=0.1))
@@ -1186,9 +1200,10 @@ ERA_BAND = dict(facecolor="#e4e3dd")
 
 
 def supp_tc():
-    rows_tc = collections.defaultdict(list)
+    rows_tc = collections.defaultdict(list)                  # member m000: every forecast is scored as a single realisation
     for f in glob.glob(f"{TC_DIR}/*.json"):
-        rows_tc[f.split("/")[-1].split("_")[0]].extend(json.load(open(f)))
+        if f.endswith("_m000.json"):
+            rows_tc[f.split("/")[-1].split("_")[0]].extend(json.load(open(f)))
     sens = {r["model"]: r for r in csv.DictReader(open(G / "sensitivity_table.csv"))}
     pm = {r["model"]: r for r in csv.DictReader(open(G / "scores_headline" / "per_model_summary.csv"))}
     dsel = np.arange(1, 8); rows = []
@@ -1203,11 +1218,12 @@ def supp_tc():
     xs = [float(pm[m]["fa"]) for m in S.ORDER]; ys = [float(pm[m]["hit_all"]) for m in S.ORDER]
     for m, x, y in zip(S.ORDER, xs, ys):
         ax.scatter([x], [y], **P.sct(m, 24))
-        rows.append({"panel": "c", "model": m, "false_alarms_per_forecast": round(x, 3), "hit_rate": round(y, 4)})
+        rows.append({"panel": "c", "model": m, "unmatched_tracks_per_forecast": round(x, 3), "hit_rate": round(y, 4)})
     e = pm["era5"]; ERA_MK = dict(marker="+", s=50, color=INK, linewidths=1.1)
     ax.scatter([float(e["fa"])], [float(e["hit_all"])], zorder=3, **ERA_MK)
     ax.set_xlim(0, fit([xs + [float(e["fa"])]], pad=0.06)[1]); ax.set_ylim(0, fit([ys + [float(e["hit_all"])]], pad=0.08)[1])
-    ax.set_xlabel("False-alarm tracks per forecast"); ax.set_ylabel("Genesis hit rate"); P.panel(ax, "c", "Hits and false alarms")
+    ax.axvline(float(e["fa"]), color=AXC, linewidth=0.6, linestyle=(0, (2, 2)), zorder=1)           # ERA5 through the same detector
+    ax.set_xlabel("Unmatched tracks per forecast"); ax.set_ylabel("Genesis hit rate"); P.panel(ax, "c", "Hits and unmatched tracks")
     keys = ["headline", "d300", "d800", "w48", "w96", "v12"]
     order = sorted(S.ORDER, key=lambda m: -float(sens[m]["hit_all_headline"]))
     for c, (pre, lab) in enumerate((("hit_all", "Genesis, all storms"), ("hit64", "Genesis, storms reaching ≥ 64 kt"))):
@@ -1226,30 +1242,66 @@ def supp_tc():
 
 
 # ================================================================================================ Supp. S15: rain and wind
+ERA5_RAIN = dict(color="#8f8e88", linewidth=2.2, solid_capstyle="butt")     # ERA5's own rainfall: the training target, not a forecast
+
+
 def supp_rain_wind():
+    """Heavy rain against CMORPH (aggregate_b/rain_tables.json) and wind tails. Top row: daily rain of at least 50 mm,
+    bottom row 100 mm: a, d the fractions skill score at the fixed threshold (21-cell window); b, e the same with the
+    forecast threshold set so that the forecast has as many cells as CMORPH (the amount bias removed); c, f the forecast
+    area relative to CMORPH's. ERA5's own rainfall, the training target of the AI models, is scored in the same way.
+    g: 10 m wind above the regional 99th percentile at day 3."""
     BTW = json.load(open(A.parent / "aggregate_b" / "beta_tables.json"))["tables"]
-    E = json.load(open(A / "event_tables.json"))["tables"]; rain = [m for m in S.ORDER if "rain_fss_100_w21" in E[f"{m}/m000"]]
-    FH = 3.3; fig = fig_in(FH); rows = []; dd = np.arange(1, 11)
-    for c, (key_, lab, yl_, ref) in enumerate((("rain_fss_100_w21", "Rain ≥ 100 mm per day: FSS", "Fractional skill score", None),
-                                               ("rain_freq_bias_100", "Rain ≥ 100 mm per day: bias", "Frequency bias", 1.0))):
-        ax = ax_in(fig, 0.55 + c * 2.38, 0.98, 1.85, 1.95); ser = {}
-        for m in rain:
-            ser[m] = np.array(E[f"{m}/m000"][key_])[:len(dd)]
-            for d, v in zip(dd, ser[m]):
-                rows.append({"panel": "ab"[c], "model": m, "day": int(d), key_: round(float(v), 4)})
-        if ref is not None:
-            ref_line(ax, ref)
-        lines(ax, dd, ser, rain, ms=2.6); ax.set_ylim(*fit(list(ser.values()), include=[ref] if ref else [], pad=0.05))
-        ax.set_xlim(0.6, 10.4); ax.set_xticks([1, 3, 5, 7, 10]); ax.set_xlabel("Lead time (days)"); ax.set_ylabel(yl_)
-        P.panel(ax, "ab"[c], lab)
-    ax = ax_in(fig, 5.3, 0.98, 1.8, 1.95); xs, ys = [], []
+    E = json.load(open(A / "event_tables.json"))["tables"]
+    rt = A.parent / "aggregate_b" / "rain_tables.json"
+    if rt.exists():
+        RT = json.load(open(rt))
+    else:                                    # no baseline run: the fixed-threshold score and the area of the forecasts that carry rainfall
+        ms = [m for m in S.ORDER if "rain_fss_100_w21" in E[f"{m}/m000"]]
+        RT = {"days": list(range(1, 11)), "tables": {m: {f"fss_fixed_{t}_w21": E[f"{m}/m000"][f"rain_fss_{t}_w21"] for t in (50, 100)} |
+                                                        {f"area_ratio_{t}": E[f"{m}/m000"][f"rain_freq_bias_{t}"] for t in (50, 100)} for m in ms}}
+    rain = [m for m in S.ORDER if m in RT["tables"]]
+    FH = 7.35; fig = fig_in(FH); rows = []; dd = np.array(RT["days"]); PW, PH = 1.85, 1.6; X = (0.55, 2.93, 5.3); Y = (5.25, 3.2)
+    cols = (("fss_fixed_{t}_w21", "Fixed threshold", "Fractions skill score", None), ("fss_matched_{t}_w21", "Frequency-matched", "Fractions skill score", None),
+            ("area_ratio_{t}", "Area", "Forecast area ÷ CMORPH", 1.0))
+    for r, thr in enumerate((50, 100)):
+        for c, (k_, lab, yl_, ref) in enumerate(cols):
+            k = k_.format(t=thr); have = [m for m in rain if k in RT["tables"][m]]
+            if not have:
+                continue
+            ax = ax_in(fig, X[c], Y[r], PW, PH)
+            ser = {m: np.array(RT["tables"][m][k], float) for m in have}; era = RT["tables"].get("era5", {}).get(k)
+            if ref is not None:
+                ref_line(ax, ref)
+            if era is not None:
+                ax.plot(dd, np.array(era, float), zorder=2, **ERA5_RAIN)
+            lines(ax, dd, ser, have, ms=2.6)
+            ax.set_ylim(*fit(list(ser.values()) + ([np.array(era, float)] if era is not None else []), include=[ref] if ref else [0.0], pad=0.05))
+            ax.set_xlim(0.6, 10.4); ax.set_xticks([1, 3, 5, 7, 10])
+            if r == 1:
+                ax.set_xlabel("Lead time (days)")
+            else:
+                no_x(ax)
+            ax.set_ylabel(yl_); P.panel(ax, "abcdef"[3 * r + c], f"Rain ≥ {thr} mm per day: {lab.lower()}")
+            for m in have + (["era5"] if era is not None else []):
+                ci = np.array(RT["tables"][m].get(k + "_ci", np.full((2, len(dd)), np.nan)))
+                for i, d in enumerate(dd):
+                    rows.append({"panel": "abcdef"[3 * r + c], "model": m, "day": int(d), "threshold_mm": thr, "quantity": k,
+                                 "value": round(float(RT["tables"][m][k][i]), 4), "ci90_lo": round(float(ci[0, i]), 4), "ci90_hi": round(float(ci[1, i]), 4)})
+    ax = ax_in(fig, X[0], 1.0, PW, PH); xs, ys = [], []
     for m in S.ORDER:
         a_, b_ = E[f"{m}/m000"]["wind99_alpha_obs"][2], BTW[m]["wind99_beta_fc"][2]
         ax.scatter([a_], [b_], **(P.sct(m, 24) | {"zorder": 4})); xs.append(a_); ys.append(b_)
-        rows.append({"panel": "c", "model": m, "day": 3, "wind99_alpha": round(float(a_), 4), "wind99_beta": round(float(b_), 4)})
+        rows.append({"panel": "g", "model": m, "day": 3, "wind99_alpha": round(float(a_), 4), "wind99_beta": round(float(b_), 4)})
+    gv = A.parent / "aggregate_b" / "gfs_verification.json"; extra = [("line", ERA5_RAIN, "ERA5 rainfall, scored as a forecast (a–f)")] if "era5" in RT["tables"] else []
+    if gv.exists():                                                  # GFS against its own analysis (scripts/gfs_own_analysis.py)
+        o = json.load(open(gv))["variants"]["own_debiased"]; a_, b_ = o["wind99_alpha_obs"][2], o["wind99_beta_fc"][2]
+        OWN_MK = dict(marker="s", s=22, facecolors="white", edgecolors=INK, linewidths=0.8)
+        ax.scatter([a_], [b_], zorder=4, **OWN_MK); xs.append(a_); ys.append(b_); extra.append(("marker", OWN_MK, "GFS against its own analysis (g)"))
+        rows.append({"panel": "g", "model": "gfs, against its own analysis", "day": 3, "wind99_alpha": round(float(a_), 4), "wind99_beta": round(float(b_), 4)})
     ax.set_xlim(*fit([xs], pad=0.1)); ax.set_ylim(*fit([ys, [1.0]], pad=0.08)); ref_line(ax, 1.0)
-    ax.set_xlabel("Attenuation α"); ax.set_ylabel("Tail calibration β"); P.panel(ax, "c", "10 m wind ≥ 99th percentile, day 3")
-    key(fig)
+    ax.set_xlabel("Attenuation α"); ax.set_ylabel("Tail calibration β"); P.panel(ax, "g", "Windiest 1% of each region, day 3")
+    key(fig, extra_rows=[extra] if extra else ())
     save(fig, "supp_rain_wind", rows)
 
 
@@ -1469,54 +1521,89 @@ AI_KW = dict(color="#8f8e88", linewidth=2.2, solid_capstyle="butt")      # a cla
 AI_BAND = dict(facecolor="#e4e3dd")
 
 
+SEEN_KW = dict(color="#1f8a70", linewidth=1.3)
+UNSEEN_KW = dict(color="#b3541e", linewidth=1.3)
+GFS_OWN = dict(marker="s", markersize=3.4, markerfacecolor="white", markeredgecolor="#141414", markeredgewidth=0.8, color="#141414", linewidth=0.9, linestyle=(0, (1.2, 1.2)))
+GFS_DEB = dict(marker="h", markersize=3.6, markerfacecolor="white", markeredgecolor="#141414", markeredgewidth=0.8, color="#141414", linewidth=0.8)
+
+
 def supp_s22_record_matched(day=5, var="u500"):
-    """Out-of-record 2 m temperatures (aggregate_b/record_tables.json): a, b, the error where ERA5 is beyond the 1990-2023
-    record against the error at equally anomalous points within the record (same region, lead and z_a bin), warm and cold;
-    c, the difference by lead for the AI forecasts and GFS; d, how often each forecast itself goes beyond the record."""
+    """Out-of-record 2 m temperatures (aggregate_b/record_tables.json, gfs_verification.json): a, b, the error where ERA5 is
+    beyond the local record of each model's own training period against the error at equally anomalous points within it
+    (same region, lead and z_a bin), warm and cold; c, the difference by lead for the AI forecasts and for GFS at the same
+    records, GFS verified against ERA5 and against its own analysis; d, the difference at the warm records set after the
+    training of one group of models ended, for that group and for the group trained through those years."""
     RT = json.load(open(A.parent / "aggregate_b" / "record_tables.json")); days = np.array(RT["days"]); j = list(days).index(day)
-    meta, T = V.tables(); jm = meta["days"].index(day); rows = []
-    order = [m for m in S.ORDER if m in RT["tables"]]
-    FH = 5.4; fig = fig_in(FH); PW, PH = 2.75, 1.7; X = (0.62, 4.12); Y = (3.25, 1.08)
-    q = lambda m, sign, name: RT["tables"][m][sign]["region"][name][j]
+    gv = A.parent / "aggregate_b" / "gfs_verification.json"
+    GV = json.load(open(gv))["variants"] if gv.exists() else None        # GFS against its own analysis (scripts/gfs_own_analysis.py)
+    if "training" in RT:                                                # records of each model's training period
+        TR = RT["training"]; rows = []
+    else:                                                               # the reference record only (no `hmas prepare reference records`)
+        TR = {"tables": {m: {sg: t[sg]["region"] for sg in ("warm", "cold")} for m, t in RT["tables"].items() if m in RT["classes"]["members"]["ai"]},
+              "period": {}, "classes": RT["classes"]}; rows = []
+    order = [m for m in S.ORDER if m in TR["tables"]]
+    FH = 5.6; fig = fig_in(FH); PW, PH = 2.75, 1.7; X = (0.62, 4.12); Y = (3.45, 1.28)
+    q = lambda m, sign, name: TR["tables"][m][sign][name][j]
     lim = fit([[q(m, s_, n_) for m in order for s_ in ("warm", "cold") for n_ in ("error_record", "error_matched")]], pad=0.12)
     for c, (sign, title) in enumerate((("warm", "Warm records"), ("cold", "Cold records"))):
         ax = ax_in(fig, X[c], Y[0], PW, PH); ax.plot(lim, lim, zorder=1, **CALIB_KW)
         for m in order:
             ax.plot([q(m, sign, "error_matched")], [q(m, sign, "error_record")], zorder=3, **P.mst(m, 3.6, line=False))
-            ci = np.array(RT["tables"][m][sign]["region"]["penalty_ci"])[:, j]
-            rows.append({"panel": "ab"[c], "sign": sign, "model": m, "day": day, "error_beyond_record_sigma": round(q(m, sign, "error_record"), 4),
+            ci = np.array(TR["tables"][m][sign]["penalty_ci"])[:, j]
+            rows.append({"panel": "ab"[c], "sign": sign, "model": m, "day": day, "training_period": "-".join(str(y) for y in TR["period"].get(m, ("reference", "record"))),
+                         "error_beyond_record_sigma": round(q(m, sign, "error_record"), 4),
                          "error_matched_within_record_sigma": round(q(m, sign, "error_matched"), 4), "difference": round(q(m, sign, "penalty"), 4),
                          "difference_lo": round(float(ci[0]), 4), "difference_hi": round(float(ci[1]), 4),
                          "error_beyond_record_K": round(q(m, sign, "error_record_K"), 3), "mean_anomaly_sigma": round(q(m, sign, "z_a_record"), 3),
-                         "record_points": int(RT["tables"][m][sign]["n_record_points"][j])})
+                         "record_points": int(q(m, sign, "n_record"))})
         ax.set_xlim(*lim); ax.set_ylim(*lim); ax.set_xlabel("Error at the same anomaly within the record (σ)")
         ax.set_ylabel("Error beyond the record (σ)"); P.panel(ax, "ab"[c], f"{title}, day {day}")
-    # ---- c: the difference by lead, AI forecasts and GFS (warm)
-    ax = ax_in(fig, X[0], Y[1], PW, PH); ai, gf = RT["classes"]["ai"]["warm"], RT["classes"]["nwp"]["warm"]
+    # ---- c: the difference by lead (warm): AI forecasts, and GFS at the same records against ERA5 and against its own analysis
+    ax = ax_in(fig, X[0], Y[1], PW, PH); ai = TR["classes"]["ai"]["warm"]
     lo, hi = np.array(ai["penalty_ci"]); ax.fill_between(days, lo, hi, zorder=1, linewidth=0, **AI_BAND); ax.plot(days, ai["penalty"], zorder=3, **AI_KW)
-    g = np.array(gf["penalty"]); glo, ghi = np.array(gf["penalty_ci"]); kw = P.mst("gfs", 2.6)
-    ax.errorbar(days + 0.12, g, yerr=[g - glo, ghi - g], zorder=2, ecolor=kw["color"], elinewidth=0.6, capsize=1.6, linestyle="none")
-    ax.plot(days + 0.12, g, zorder=3, **kw); ref_line(ax, 0.0)
-    ax.set_ylim(*fit([lo, hi, glo, ghi, [0.0]], pad=0.06)); lead(ax, days, ticks=(1, 3, 5, 7, 10))
+    gcls = TR["classes"].get("nwp_same_records", TR["classes"].get("nwp"))["warm"]          # GFS at the same records, against ERA5
+    g = np.array(gcls["penalty"]); glo, ghi = np.array(gcls["penalty_ci"]); kw = P.mst("gfs", 2.6); allc = [lo, hi, glo, ghi, [0.0]]
+    ax.errorbar(days - 0.2, g, yerr=[g - glo, ghi - g], zorder=2, ecolor=kw["color"], elinewidth=0.6, capsize=1.6, linestyle="none")
+    ax.plot(days - 0.2, g, zorder=3, **kw); own = {}; deb = {}
+    if GV is not None and GV["own_debiased"].get("training_records"):
+        gd = GV["era5_debiased"]["training_records"]["warm"]; v = np.array(gd["gfs_region"]); vlo, vhi = np.array(gd["gfs_region_ci"]); allc += [vlo, vhi]
+        ax.errorbar(days, v, yerr=[v - vlo, vhi - v], zorder=2, ecolor=GFS_DEB["color"], elinewidth=0.6, capsize=1.6, linestyle="none")
+        ax.plot(days, v, zorder=3, **GFS_DEB); deb = {"v": v, "lo": vlo, "hi": vhi}
+        go = GV["own_debiased"]["training_records"]["warm"]; o = np.array(go["gfs_region"]); olo, ohi = np.array(go["gfs_region_ci"]); allc += [olo, ohi]
+        ax.errorbar(days + 0.2, o, yerr=[o - olo, ohi - o], zorder=2, ecolor=GFS_OWN["color"], elinewidth=0.6, capsize=1.6, linestyle="none")
+        ax.plot(days + 0.2, o, zorder=3, **GFS_OWN); own = {"v": o, "lo": olo, "hi": ohi}
+    ref_line(ax, 0.0); ax.set_ylim(*fit(allc, pad=0.06)); lead(ax, days, ticks=(1, 3, 5, 7, 10))
     ax.set_ylabel("Error beyond − within the record (σ)"); P.panel(ax, "c", "Warm records, by lead")
     for k, d in enumerate(days):
         rows.append({"panel": "c", "day": int(d), "ai_mean_difference": round(float(ai["penalty"][k]), 4), "ai_lo": round(float(lo[k]), 4), "ai_hi": round(float(hi[k]), 4),
-                     "gfs_difference": round(float(g[k]), 4), "gfs_lo": round(float(glo[k]), 4), "gfs_hi": round(float(ghi[k]), 4),
-                     "ai_minus_gfs": round(float(RT["ai_minus_nwp"]["warm"]["penalty"][k]), 4),
-                     "ai_minus_gfs_lo": round(float(RT["ai_minus_nwp"]["warm"]["penalty_ci"][0][k]), 4),
-                     "ai_minus_gfs_hi": round(float(RT["ai_minus_nwp"]["warm"]["penalty_ci"][1][k]), 4)})
-    # ---- d: how often the forecast itself is beyond the record, against its activity
-    ax = ax_in(fig, X[1], Y[1], PW, PH); xs = {m: T[f"{m}/m000"][f"SFI_{var}"][jm] for m in order}
-    ys = {m: RT["tables"][m]["warm"]["forecast_record_ratio"][j] for m in order}
-    for m in order:
-        ax.plot([xs[m]], [ys[m]], zorder=3, **P.mst(m, 3.6, line=False))
-        rows.append({"panel": "d", "model": m, "day": day, "SFI": round(float(xs[m]), 4), "forecast_record_area_over_observed": round(float(ys[m]), 4),
-                     "hit_rate": round(float(RT["tables"][m]["warm"]["hit_rate"][j]), 4)})
-    ref_line(ax, 1.0); ax.set_yscale("log"); ax.set_ylim(*fit(list(ys.values()) + [1.0], log=True, pad=0.08)); logticks(ax, "y")
-    ax.set_xlim(*fit(list(xs.values()), pad=0.08)); ax.set_xlabel(f"Spectral Fidelity Index (U500, day {day})")
-    ax.set_ylabel("Forecast records ÷ observed records"); P.panel(ax, "d", f"Warm records forecast, day {day}")
-    key(fig, extra_rows=[[("line", CALIB_KW, "Equal errors (a, b)"), ("line", AI_KW, "Mean of the thirteen AI forecasts (c)"),
-                          ("patch", AI_BAND, "Its 90% interval (c)")]])
+                     "gfs_against_era5": round(float(g[k]), 4), "gfs_against_era5_lo": round(float(glo[k]), 4), "gfs_against_era5_hi": round(float(ghi[k]), 4)} |
+                    ({"gfs_against_era5_difference_removed": round(float(deb["v"][k]), 4), "gfs_against_era5_difference_removed_lo": round(float(deb["lo"][k]), 4),
+                      "gfs_against_era5_difference_removed_hi": round(float(deb["hi"][k]), 4),
+                      "gfs_against_own_analysis": round(float(own["v"][k]), 4), "gfs_against_own_analysis_lo": round(float(own["lo"][k]), 4),
+                      "gfs_against_own_analysis_hi": round(float(own["hi"][k]), 4)} if own else {}))
+    # ---- d: records set after training ended: the models that have not seen them against the models that have
+    extra = [[("line", CALIB_KW, "Equal errors (a, b)"), ("line", AI_KW, "Mean of the AI forecasts (c)"), ("patch", AI_BAND, "Its 90% interval (c)")]]
+    if own:                                                             # the GFS variants of panel c on a row of their own
+        extra.append([("line", GFS_DEB, "GFS, mean analysis difference removed (c)"), ("line", GFS_OWN, "GFS against its own analysis (c)")])
+    rc = next((r for r in RT.get("recent", []) if r["members"]["unseen"] and r["members"]["seen"]), None)
+    if rc is not None:
+        ax = ax_in(fig, X[1], Y[1], PW, PH); allv = [[0.0]]
+        for name, kw_, off in (("unseen", UNSEEN_KW, -0.08), ("seen", SEEN_KW, 0.08)):
+            c_ = rc["classes"][name]["warm"]; v = np.array(c_["penalty"]); vlo, vhi = np.array(c_["penalty_ci"])
+            ax.errorbar(days + off, v, yerr=[v - vlo, vhi - v], zorder=2, ecolor=kw_["color"], elinewidth=0.6, capsize=1.6, linestyle="none")
+            ax.plot(days + off, v, zorder=3, marker="o", markersize=2.6, **kw_); allv += [vlo, vhi]
+            for k, d in enumerate(days):
+                rows.append({"panel": "d", "class": name, "models": " ".join(rc["members"][name]), "day": int(d), "difference": round(float(v[k]), 4),
+                             "lo": round(float(vlo[k]), 4), "hi": round(float(vhi[k]), 4)})
+        dd = rc["unseen_minus_seen"]["warm"]
+        for k, d in enumerate(days):
+            rows.append({"panel": "d", "class": "unseen minus seen", "day": int(d), "difference": round(float(dd["penalty"][k]), 4),
+                         "lo": round(float(dd["penalty_ci"][0][k]), 4), "hi": round(float(dd["penalty_ci"][1][k]), 4)})
+        ref_line(ax, 0.0); ax.set_ylim(*fit(allv, pad=0.06)); lead(ax, days, ticks=(1, 3, 5, 7, 10))
+        ax.set_ylabel("Error beyond − within the record (σ)")
+        P.panel(ax, "d", f"Warm records set in {rc['early'][1] + 1}–{rc['late'][1]}, by lead")
+        extra.append([("line", UNSEEN_KW, f"Trained to {rc['early'][1]} or earlier (d)"), ("line", SEEN_KW, f"Trained through {rc['late'][1]} (d)")])
+    key(fig, extra_rows=extra)
     save(fig, "supp_s22_record_matched", rows)
 
 

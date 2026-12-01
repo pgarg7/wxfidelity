@@ -45,3 +45,26 @@ def test_jackknife_interval_uses_the_t_quantile():
     blocks = x.reshape(10, 3).mean(1)                                   # for a mean, SE_jack is the standard error of the block means
     se = blocks.std(ddof=1) / np.sqrt(10)
     assert (hi - lo) / 2 == pytest.approx(t95(9) * se, rel=1e-10) and (lo + hi) / 2 == pytest.approx(x.mean())
+
+
+def test_interval_of_a_mean_is_the_t_interval_of_the_block_means():
+    from hmas.stats import mean_ci90, t95
+    rng = np.random.default_rng(3); x = rng.normal(0, 1, (30, 4))
+    lo, hi = mean_ci90(x)
+    blocks = x.reshape(10, 3, 4).mean(1); se = blocks.std(0, ddof=1) / np.sqrt(10)
+    assert np.allclose(lo, x.mean(0) - t95(9) * se) and np.allclose(hi, x.mean(0) + t95(9) * se)
+    lo2, hi2 = mean_ci90(x, func=lambda m: m ** 2)                   # a function of the date mean
+    assert lo2.shape == (4,) and np.all(lo2 <= x.mean(0) ** 2) and np.all(hi2 >= x.mean(0) ** 2)
+    x[3, 0] = np.nan; assert np.isfinite(mean_ci90(x)).all()          # a missing date is left out of the mean
+
+
+def test_block_jackknife_covers_a_mean_better_than_the_percentile_block_bootstrap():
+    """Ten blocks of three dates: the nominal 90% percentile block bootstrap covers about 85%, the jackknife about 90%."""
+    from hmas.stats import mean_ci90
+    rng = np.random.default_rng(8); hit_j = hit_b = 0; reps = 600
+    for _ in range(reps):
+        y = rng.standard_normal(30)
+        lo, hi = mean_ci90(y); hit_j += lo <= 0 <= hi
+        m = y[block_bootstrap_indices(30, 400, seed=int(rng.integers(1 << 30)))].mean(1)
+        lo, hi = np.quantile(m, [0.05, 0.95]); hit_b += lo <= 0 <= hi
+    assert 0.86 < hit_j / reps < 0.94 and hit_b / reps < hit_j / reps - 0.02

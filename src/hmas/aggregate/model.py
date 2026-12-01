@@ -7,9 +7,9 @@ Conventions (manuscript Methods):
   * Spectral quantities use climatological anomalies on SH degrees 1..200 for SFI and SII and <= 300 for l_eff/l_info
     (first downward crossing), exactly as ``hmas.scores.info_scores``.
   * Spectra are averaged over dates BEFORE forming ratios: R(l) = <Ef>/<Ea>, FI(l) = <C>/<Ea>.
-  * Uncertainty: plain date means (RMSE, ACC, ASI) use 90% intervals from a moving-block bootstrap over the start
-    dates in time order (block 3), the same resamples for every model (paired). Nonlinear statistics of date means
-    (SFI, SII, l_eff, l_info, FI_band, balance ratios) use a delete-one-block jackknife over the same blocks.
+  * Uncertainty: every 90% interval is a delete-one-block jackknife over the start dates in time order (block 3) with
+    the Student-t quantile: for plain date means (RMSE, ACC, ASI) and for nonlinear statistics of date means (SFI, SII,
+    l_eff, l_info, FI_band, balance ratios) alike.
 """
 from __future__ import annotations
 
@@ -21,7 +21,7 @@ from ..config import Config
 from ..constants import RADIUS
 from ..io.results import write_text
 from ..scores.spectral import fit_position_sigma, info_scores
-from ..stats.resampling import block_bootstrap_indices, ci90, jackknife_ci90, jackknife_quantile, n_blocks
+from ..stats.resampling import jackknife_ci90, jackknife_quantile, mean_ci90, n_blocks
 from ._common import day_index, files, inits, load
 
 
@@ -30,8 +30,7 @@ def model_tables(cfg: Config) -> dict:
     lay, reg, num = cfg.layout, cfg.registry, cfg.numerics
     R, OUT = lay.run_a_files, lay.aggregate_a
     DAYS, MODELS, FAMILY = list(reg.days), reg.forecasts, reg.family
-    NBOOT, BLOCK = num.bootstrap_resamples, num.bootstrap_block
-    boot_ix = lambda n: block_bootstrap_indices(n, NBOOT, BLOCK, num.bootstrap_seed)
+    BLOCK = num.bootstrap_block
     OUT.mkdir(parents=True, exist_ok=True)
     I = inits(R); n = len(I)
     era = {i: load(R / f"era5_{i}_m000.npz") for i in I}
@@ -70,24 +69,23 @@ def model_tables(cfg: Config) -> dict:
             if not recs:
                 continue
             dates = store[m][f"{obj}_dates"]
-            boot = boot_ix(len(dates))     # bootstrap over this object's own dates, in time order
             key = f"{m}/{obj}"
             t = {"model": m, "family": FAMILY[m], "object": obj, "n_dates": len(recs), "dates": dates,
                  "n_members": int(recs[0].get("n_members", 1)) if obj == "pooled" else 1,
                  "jackknife_quantile": jackknife_quantile(len(recs), BLOCK)}      # multiplier of SE_jack in every jackknife interval below
-            # RMSE and ACC by day and region; per-date stacks for the bootstrap
+            # RMSE and ACC by day and region, with the interval of the date mean
             for v in ["z500", "t850", "t2m", "u500", "msl", "u10m"]:
                 for rg in ["global", "nhx", "tropics", "shx"]:
                     k = f"rmse/{v}/{rg}"
                     if k in recs[0]:
                         x = np.stack([r[k][di] for r in recs])
                         t[f"rmse_{v}_{rg}"] = x.mean(0).tolist()
-                        t[f"rmse_{v}_{rg}_ci"] = ci90(np.stack([x[b].mean(0) for b in boot])).tolist()
+                        t[f"rmse_{v}_{rg}_ci"] = mean_ci90(x, BLOCK).tolist()
                     k = f"acc/{v}/{rg}"
                     if k in recs[0]:
                         x = np.stack([r[k][di] for r in recs])
                         t[f"acc_{v}_{rg}"] = x.mean(0).tolist()
-                        t[f"acc_{v}_{rg}_ci"] = ci90(np.stack([x[b].mean(0) for b in boot])).tolist()
+                        t[f"acc_{v}_{rg}_ci"] = mean_ci90(x, BLOCK).tolist()
             # Bonavita & Geer per region (debiased, area-weighted), mean over dates (their A13-A17)
             for v in ["z500", "t850", "t2m", "u500"]:
                 for rg in ["nhx", "tropics", "shx"]:
@@ -129,7 +127,7 @@ def model_tables(cfg: Config) -> dict:
             def asi(k):
                 g = np.polyfit(hours[1:last + 1], np.log(k[1:last + 1]), 1)[0]          # lead 0 excluded
                 return max(0.0, 1 - abs(g) * T / np.log(2))
-            t["ASI"] = float(np.mean([asi(k) for k in ke])); t["ASI_ci"] = ci90(np.array([np.mean([asi(k) for k in ke[b]]) for b in boot[:500]])).tolist()
+            t["ASI"] = float(np.mean([asi(k) for k in ke])); t["ASI_ci"] = mean_ci90(np.array([asi(k) for k in ke]), BLOCK).tolist()
             t["KE_ratio_era5"] = (ke[:, di] / ke_e[:, di]).mean(0).tolist()
             t["KE_ratio_init"] = (ke[:, di] / ke[:, [0]]).mean(0).tolist()
             t["KE_floor_fraction"] = ((ke[:, di] - ke_floor[:, di]) / (ke_e[:, di] - ke_floor[:, di])).mean(0).tolist()
@@ -156,7 +154,7 @@ def model_tables(cfg: Config) -> dict:
                    "KE": np.stack([era[i]["ke500"][di] for i in I]).mean(0).tolist(),
                    "KE_climmean": np.stack([era[i]["ke500_climmean"][di] for i in I]).mean(0).tolist(),
                    **{f"bal_snap_{h}": np.stack([era[i][f"balance_snap/{h}"] for i in I]).mean(0).tolist() for h in (72, 120, 360)}}
-    meta = {"inits": I, "days": DAYS, "nboot": NBOOT, "block": BLOCK, "models": MODELS, "family": FAMILY,
+    meta = {"inits": I, "days": DAYS, "intervals": "90%, delete-one-block jackknife with the Student-t quantile", "block": BLOCK, "models": MODELS, "family": FAMILY,
             "jackknife_blocks": n_blocks(n, BLOCK), "jackknife_quantile": jackknife_quantile(n, BLOCK)}
     if last < len(L) - 1:                        # recorded only when a shorter forecast set a common ASI window
         meta["asi_window_h"] = [float(L[1]), float(L[last])]

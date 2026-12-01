@@ -192,7 +192,8 @@ Stages skip outputs that already exist (`--overwrite` to redo), write atomically
 The defaults reproduce the paper: spherical-harmonic transforms in float32 (torch-harmonics 0.8.0, equiangular, lmax
 360), and the thermal-wind residual from the layer-mean temperature T. `[numerics] sht_dtype = "float64"` and
 `thermal_wind_temperature = "Tv"` (virtual temperature) are available; results made with other settings are flagged and
-should go to a separate results folder. Seeds of every resampling are fixed (bootstrap 20261023, attribution 20261028).
+should go to a separate results folder. Intervals over start dates are block-jackknife intervals and need no random
+numbers; the seed of the attribution permutations is fixed (20261028).
 
 ## Citation
 

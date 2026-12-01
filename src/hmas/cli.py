@@ -28,6 +28,7 @@
     hmas prepare era5 [--inits ...] [--kinds verification tc_surface balance]   per-start-date ERA5 files (public ARCO-ERA5)
     hmas prepare static | climatology [--inits ...]   land-sea mask; WB2 climatology for the start dates' days of year
     hmas prepare reference moments|reference [--days 1-366 --hours 0,6,12,18]
+    hmas prepare reference records --periods 1979-2015,1979-2023 [--days ...]   local records over other periods of years
     hmas prepare cmorph [--start 2024-01-01 --end 2026-05-31]
     hmas prepare screen-temperature | screen-hazards [rain|wind|both] | select-dates | fonts | natural-earth
     hmas parity --stored DIR            compare the results folder with stored results
@@ -340,6 +341,19 @@ def _cmd_prepare(cfg, a):
         a.inits = e.inits or a.inits; a.kinds = e.kinds or a.kinds; a.jobs = e.jobs or a.jobs; a.overwrite = a.overwrite or e.overwrite
         rest = []
     a.args = rest
+    if a.dry_run and what == "reference" and rest[:1] == ["records"]:
+        from .prepare import reference as m
+        m.configure(cfg); pp = argparse.ArgumentParser(prog="hmas prepare reference records")
+        pp.add_argument("--periods", required=True); pp.add_argument("--days"); pp.add_argument("--hours"); pp.add_argument("--jobs"); pp.add_argument("--threads")
+        e = pp.parse_args(rest[1:]); periods = m.parse_periods(e.periods)
+        days = m.valid_days(cfg.registry.inits) if e.days is None else None
+        need = sorted({x for d in (days or range(1, 367)) for x in m.window(d)})
+        years = max(p[1] for p in periods) - min(p[0] for p in periods) + 1
+        gb = len(need) * years * 2.35e-3
+        print(f"hmas prepare reference records --periods {e.periods}\n  local records of {len(periods)} period(s) for {len(days or range(1, 367))} days of year: "
+              f"reads {len(need)} calendar days x {years} years of ERA5 2 m temperature, download ~{gb:.0f} GB, disk ~{len(days or range(1, 367)) * len(periods) * 1.0e-3:.1f} GB, "
+              f"~{max(1, round(gb / 1.8))} min\n(dry run: nothing downloaded)")
+        return
     if a.dry_run and what in ("era5", "static", "climatology", "reference", "ibtracs"):
         from .doctor import bare, doctor
         steps = [st for st in doctor(cfg, a.inits)["next_steps"] if bare(st["command"]).startswith(f"hmas prepare {what}")]

@@ -1,7 +1,7 @@
 """Further tables read by the figures (from the reduced per-file records only).
 
   skill_daily.json   daily (1..15 d) RMSE and ACC for 9 variables x 4 regions, member m000, every forecast, with 90%
-                     moving-block bootstrap intervals over start dates (block 3); RMSE relative to GFS (%) per day
+                     90% intervals from a delete-one-block jackknife over start dates (block 3); RMSE relative to GFS (%) per day
   case_tables.json   the six temperature extremes: per forecast and lead day 1..10, the binned mean error (forecast -
                      obs, in the extreme direction, sigma units) vs observed exceedance and each bin's area (equatorial-
                      cell equivalents), alpha_obs = 1 - FI_tail and the tail sample size, in the event's own region
@@ -16,7 +16,7 @@ import numpy as np
 
 from ..config import Config
 from ..io.results import write_text
-from ..stats.resampling import block_bootstrap_indices, ci90
+from ..stats.resampling import jackknife_ci90, mean_ci90
 
 VARS = ["z500", "t850", "t2m", "u500", "v500", "q700", "msl", "u10m", "v10m"]
 REGS = ["global", "nhx", "tropics", "shx"]
@@ -38,7 +38,6 @@ def skill_daily(cfg: Config) -> dict:
     RA, A, MODELS, num = cfg.layout.run_a_files, cfg.layout.aggregate_a, cfg.registry.forecasts, cfg.numerics
     inits = _inits(RA)
     out = {"days": list(range(1, 16)), "models": MODELS, "inits": inits}
-    boot = block_bootstrap_indices(len(inits), num.bootstrap_resamples, num.bootstrap_block, num.bootstrap_seed)
     cur = {}
     for m in MODELS:
         recs = [_load(RA / f"{m}_{i}_m000.npz", ("rmse__", "acc__")) for i in inits]
@@ -52,7 +51,7 @@ def skill_daily(cfg: Config) -> dict:
                         continue
                     x = np.stack([r[k][di] for r in recs])
                     cur[m][k] = x
-                    out.setdefault(k, {})[m] = {"mean": x.mean(0).tolist(), "ci": ci90(np.stack([x[b].mean(0) for b in boot])).tolist()}
+                    out.setdefault(k, {})[m] = {"mean": x.mean(0).tolist(), "ci": mean_ci90(x, num.bootstrap_block).tolist()}
     for v in VARS:
         for reg in REGS:
             k = f"rmse/{v}/{reg}"
@@ -61,8 +60,8 @@ def skill_daily(cfg: Config) -> dict:
                 for m in MODELS:
                     x = cur[m][k]
                     rel = 100 * (x.mean(0) / g.mean(0) - 1)
-                    relb = np.stack([100 * (x[b].mean(0) / g[b].mean(0) - 1) for b in boot])
-                    out[k][m]["rel_gfs_pct"] = rel.tolist(); out[k][m]["rel_gfs_ci"] = ci90(relb).tolist()
+                    out[k][m]["rel_gfs_pct"] = rel.tolist()
+                    out[k][m]["rel_gfs_ci"] = jackknife_ci90(lambda ix, x=x, g=g: 100 * (x[ix].mean(0) / g[ix].mean(0) - 1), len(inits), num.bootstrap_block).tolist()
     write_text(A / "skill_daily.json", json.dumps(out))
     print("skill_daily.json written")
     return out

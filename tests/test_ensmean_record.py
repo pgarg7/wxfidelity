@@ -178,3 +178,125 @@ def test_record_tables_pool_the_dates_and_compare_ai_with_the_physics_based_fore
     assert out["classes"]["members"] == {"point": ["aifs"], "distributional": ["fcn3"], "ai": ["aifs", "fcn3"], "nwp": ["gfs"]} and out["classes"]["n_dates"] == 6
     assert out["classes"]["ai"]["cold"]["penalty"][j] == pytest.approx(0.0, abs=1e-9) and out["classes"]["nwp"]["warm"]["penalty"][j] == pytest.approx(-0.2)
     assert out["ai_minus_nwp"]["warm"]["penalty"][j] == pytest.approx(0.2)
+
+
+# ------------------------------------------------------------------ records of other periods of years
+def test_record_statistics_for_the_records_of_other_periods():
+    """With record files of other periods in the reference folder the stage writes the same statistics per period, the
+    first of which here is the reference record; a cell in two regions is counted in the first."""
+    pytest.importorskip("torch")
+    from hmas.constants import NLAT, NLON
+    from hmas.stages.record import record_stats
+
+    rng = np.random.default_rng(6); record = rng.uniform(4.0, 8.0, (NLAT, NLON))
+
+    class Ctx:
+        masks = {"east": np.zeros((NLAT, NLON), bool), "west": np.zeros((NLAT, NLON), bool), "global_land": np.ones((NLAT, NLON), bool)}
+
+        def t2m_reference(self, valid):
+            return np.full((NLAT, NLON), 280.0), np.full((NLAT, NLON), 2.0), 280.0 - record, 280.0 + record
+
+        def t2m_records(self, valid):                       # the reference record, and one that lies 1 K lower (an earlier period)
+            return np.array([[1990, 2023], [1979, 2015]]), np.stack([280.0 - record, 281.0 - record]), np.stack([280.0 + record, 279.0 + record])
+    Ctx.masks["east"][100:200, 300:500] = True; Ctx.masks["west"][150:250, 400:600] = True                # they overlap
+    era = 280.0 + 2.0 * rng.normal(0, 1.6, (2, NLAT, NLON)); fc = 280.0 + 0.5 * (era - 280.0)
+    out = record_stats(fc, era, dt.datetime(2024, 1, 1), np.array([0, 24]), Ctx())
+    assert out["periods"].tolist() == [[1990, 2023], [1979, 2015]]
+    for kind in ("t2m_zbins", "t2m_frecord"):
+        P_ = out[f"{kind}_periods/warm/global_land/d1"]; assert len(P_) == 2 and np.array_equal(P_[0], out[f"{kind}/warm/global_land/d1"])
+    F = out["t2m_frecord_periods/warm/global_land/d1"]; assert F[1, 3] > F[0, 3]                           # a lower record is exceeded more often
+    assert F[1, 3] == (era[1] > 279.0 + record).sum()
+    n_east = out["t2m_zbins/warm/east/d1"][:, 4].sum(); n_west = out["t2m_zbins/warm/west/d1"][:, 4].sum()
+    ok = np.isfinite(era[1]) & (era[1] - 280.0 >= 0)
+    assert n_east == (Ctx.masks["east"] & ok).sum() and n_west == (Ctx.masks["west"] & ~Ctx.masks["east"] & ok).sum()
+
+
+def test_points_between_two_records_and_the_exact_test():
+    from hmas.aggregate.record import between, exact_two_group_test
+    nb = 33; z = 0.125 + 0.25 * np.arange(nb)
+    early = np.stack([_bins(np.where(z < 5, 100.0, 0), z, -0.3 * z), _bins(np.where(z > 2, 10.0, 0), z, -0.5 * z)])     # beyond the early record
+    late = np.stack([_bins(np.where(z < 5, 104.0, 0), z, -0.3 * z), _bins(np.where(z > 2, 6.0, 0), z, -0.4 * z)])      # of which 6 are beyond the late one too
+    B = between(early, late)
+    assert np.array_equal(B[0], early[0])                                  # the points within the early record are the comparison set
+    sel = z > 2; assert np.allclose(B[1, 0][sel], 4.0) and np.all(B[1, 0][~sel] == 0)
+    assert np.allclose(B[1, 2][sel] / B[1, 0][sel], (10 * -0.5 * z - 6 * -0.4 * z)[sel] / 4)          # the mean error of the points in between
+    t = exact_two_group_test([-0.25, -0.2, -0.3], [-0.05, -0.1, 0.0])
+    assert t["arrangements"] == 20 and t["difference"] == pytest.approx(-0.2) and t["p_two_sided"] == pytest.approx(2 / 20)
+
+
+def test_record_tables_for_training_periods_and_recent_records(tmp_path):
+    """Known answers: beyond the record of its own training period every AI model has no additional shortfall, the
+    physics-based forecast has 0.2 sigma at the same records, and at the records set in the years between the model
+    trained early has 0.15 sigma more than the model trained late."""
+    from hmas.aggregate.record import record_tables
+    from hmas.config import config_from_dict
+    from hmas.constants import RECORD_ZBINS
+    from hmas.io.results import save_npz
+    from hmas.pipeline import expected_nans
+    from hmas.registry import load_registry
+    reg = tmp_path / "registry.toml"
+    reg.write_text('''[cohort]
+days = [1, 3, 5]
+hmas_days = [3, 5]
+inits = []
+[[models]]
+name = "early"
+label = "Early"
+objective = "point"
+architecture = "graph"
+training_period = [1979, 2015]
+[[models]]
+name = "late"
+label = "Late"
+objective = "distributional"
+architecture = "graph"
+training_period = [1979, 2023]
+[[models]]
+name = "gfs"
+label = "GFS"
+objective = "nwp"
+''')
+    assert load_registry(reg).training_period == {"early": (1979, 2015), "late": (1979, 2023)}
+    cfg = config_from_dict({"paths": {"results": str(tmp_path)}, "registry": {"file": str(reg)}}); C = cfg.layout.events_c_files
+    nb = len(RECORD_ZBINS); z = RECORD_ZBINS + 0.125; rng = np.random.default_rng(9); periods = np.array([[1979, 2015], [1979, 2023]])
+    inits = [f"2024{m:02d}15T000000Z" for m in range(1, 7)]
+    # extra shortfall of each forecast at the points beyond the early record only (set in between), and beyond both records
+    extra = {"early": (-0.15, 0.0), "late": (0.0, 0.0), "gfs": (-0.2, -0.2)}
+    for model, (x_between, x_both) in extra.items():
+        for init in inits:
+            rec = {"periods": periods}
+            for sign in ("warm", "cold"):
+                for region in ("east", "west", "global_land"):
+                    for d in range(1, 11):
+                        w_in = np.where(z < 5, rng.uniform(50, 150, nb), 0.0); w_b = np.where((z > 2) & (z < 5), rng.uniform(4, 8, nb), 0.0); w_l = np.where((z > 2) & (z < 5), rng.uniform(4, 8, nb), 0.0)
+                        slope = -0.4 * z
+                        both = _bins(w_l, z, slope + x_both); btw = _bins(w_b, z, slope + x_between)
+                        P0 = np.stack([_bins(w_in, z, slope), btw + both])                    # the early record: in between + beyond both
+                        P1 = np.stack([_bins(w_in, z, slope) + btw, both])                    # the late record
+                        rec[f"t2m_zbins/{sign}/{region}/d{d}"] = P1; rec[f"t2m_frecord/{sign}/{region}/d{d}"] = np.array([10.0, 4.0, 2.0, 100, 40, 20])
+                        rec[f"t2m_zbins_periods/{sign}/{region}/d{d}"] = np.stack([P0, P1])
+                        rec[f"t2m_frecord_periods/{sign}/{region}/d{d}"] = np.array([[12.0, 6.0, 3.0, 120, 60, 30], [10.0, 4.0, 2.0, 100, 40, 20]])
+            save_npz(C / f"{model}_{init}_m000.npz", rec, {"model": model, "init": init, "member": "m000"})
+    with expected_nans():
+        out = record_tables(cfg)
+    j = out["days"].index(5); tr = out["training"]
+    assert out["periods"] == [[1979, 2015], [1979, 2023]] and tr["period"] == {"early": [1979, 2015], "late": [1979, 2023]}
+    assert tr["tables"]["late"]["warm"]["penalty"][j] == pytest.approx(0.0, abs=1e-9)
+    assert tr["tables"]["early"]["warm"]["forecast_record_ratio"][j] == pytest.approx(0.5) and tr["tables"]["late"]["warm"]["forecast_record_ratio"][j] == pytest.approx(0.4)
+    assert -0.15 < tr["tables"]["early"]["warm"]["penalty"][j] < 0.0                       # part of its record points carry the extra shortfall
+    # the control's comparison set within the late record includes the points set in between, which carry its shortfall too
+    assert -0.2 < tr["control"]["gfs"]["1979-2023"]["warm"]["penalty"][j] < -0.17
+    assert tr["ai_minus_nwp"]["warm"]["penalty"][j] > 0.05                                 # the AI models fall short by less than the control
+    assert len(tr["classes"]["ai"]["warm"]["penalty_lead_mean"]) == 3 and "penalty_K" in tr["classes"]["ai"]["warm"]
+    rc = out["recent"][0]
+    assert (rc["early"], rc["late"]) == ([1979, 2015], [1979, 2023]) and rc["members"] == {"unseen": ["early"], "seen": ["late"], "nwp": ["gfs"]}
+    assert rc["unseen_minus_seen"]["warm"]["penalty"][j] == pytest.approx(-0.15, abs=1e-9)
+    assert rc["beyond_both"]["unseen_minus_seen"]["warm"]["penalty"][j] == pytest.approx(0.0, abs=1e-9)
+    assert rc["unseen_minus_seen_net_of_beyond_both"]["warm"]["penalty"][j] == pytest.approx(-0.15, abs=1e-9)
+    assert rc["classes"]["nwp"]["warm"]["penalty"][j] == pytest.approx(-0.2, abs=1e-9)
+    lo, hi = np.array(rc["unseen_minus_seen"]["warm"]["penalty_ci"])[:, j]; assert lo <= -0.15 + 1e-9 and hi >= -0.15 - 1e-9
+    assert "across_models" not in rc                                                       # one model per group: no test across models
+    # the reference record (here the late one) matched within start dates: none for the model without an extra shortfall,
+    # and a small positive value for 'early', whose comparison points in between carry its shortfall
+    assert out["tables"]["late"]["warm"]["region_date"]["penalty"][j] == pytest.approx(0.0, abs=1e-9)
+    assert 0.0 < out["tables"]["early"]["warm"]["region_date"]["penalty"][j] < 0.02

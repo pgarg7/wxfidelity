@@ -200,6 +200,12 @@ def theory_tests(cfg: Config) -> dict | None:
             zc["U_upper_bound_best_combination"] = ub.tolist()
             zc["P_lower_bound_from_combination"] = (1 - ub / Ez.sum(-1)).tolist()
             zc["P_from_agreement_median"] = (1 - np.median(u_agree, 0) / Ez.sum(-1)).tolist()
+            zc["P_from_agreement_range"] = [(1 - u_agree.max(0) / Ez.sum(-1)).tolist(), (1 - u_agree.min(0) / Ez.sum(-1)).tolist()]
+            for name, key in (("best_combination", "cross_validated"), ("ensemble_means", "ensemble_means_equal_weight")):
+                if key + "_ci" in b:                               # the bound with its 90% interval, and the tighter bound without member noise
+                    u = np.array([b[key][sd.index(d)] for d in days]); ci = np.array(b[key + "_ci"])[:, [sd.index(d) for d in days]]
+                    zc[f"U_upper_bound_{name}"] = u.tolist(); zc[f"U_upper_bound_{name}_ci"] = ci.tolist()
+                    zc[f"P_lower_bound_from_{name}"] = (1 - u / Ez.sum(-1)).tolist(); zc[f"P_lower_bound_from_{name}_ci"] = (1 - ci[::-1] / Ez.sum(-1)).tolist()
     cal["z500_unpredictable_energy"] = zc
     out["p_hat"] = cal
 

@@ -6,6 +6,7 @@ models in the registry is the row order of every table and the legend order of e
 """
 from __future__ import annotations
 
+import dataclasses
 import re
 import tomllib
 from dataclasses import dataclass, field
@@ -28,6 +29,7 @@ class Model:
     color: str = "#444444"
     marker: str = "o"
     filled: bool = True
+    training_period: tuple[int, int] | None = None     # first and last year of the training data (the out-of-record test)
 
     @property
     def family(self) -> str:
@@ -94,6 +96,11 @@ class Registry:
         base, size = m["base"], int(m["size"])
         return (base, size) if base in self.distributional and size >= 2 else None
 
+    @cached_property
+    def training_period(self) -> dict[str, tuple[int, int]]:
+        """{model: (first year, last year)} of the training data, for the models that give one."""
+        return {m.name: m.training_period for m in self.models if m.training_period}
+
     @property
     def ensemble_means(self) -> dict[str, tuple[str, int]]:
         """{name: (model, M)} for the forecasts of the registry that are ensemble means."""
@@ -123,6 +130,11 @@ def _checked(m: Model) -> Model:
     if not m.name or "_" in m.name or "/" in m.name or m.name == "era5":
         raise ValueError(f"model name {m.name!r}: use letters and digits only (no '_' or '/'; file names are "
                          "{model}_{init}_{member}), and not 'era5'")
+    if m.training_period is not None:
+        tp = tuple(int(y) for y in m.training_period)
+        if len(tp) != 2 or tp[0] > tp[1]:
+            raise ValueError(f"model {m.name!r}: training_period must be [first year, last year]")
+        m = dataclasses.replace(m, training_period=tp)
     return m
 
 

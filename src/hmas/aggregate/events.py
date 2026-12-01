@@ -7,7 +7,7 @@ Temperature tails: pooled over dates and the 21 regions (and, separately, global
   the binned alpha from 0.5-sigma bins of mean error (through origin, bin centres 0.75-3.75 sigma), and the same with an
   intercept, to separate offset from slope; out-of-record points beyond the local 1990-2023 record.
 Wind tails: FI and beta on the regional ERA5 99th-percentile set. Rainfall: FSS per threshold, window and day, and
-frequency bias. Uncertainty: paired moving-block bootstrap over start dates (block 3).
+frequency bias. Uncertainty: delete-one-block jackknife over start dates (block 3), 90% intervals.
 """
 from __future__ import annotations
 
@@ -18,7 +18,7 @@ import numpy as np
 
 from ..config import Config
 from ..io.results import write_text
-from ..stats.resampling import block_bootstrap_indices, ci90
+from ..stats.resampling import jackknife_ci90
 
 DAYS = list(range(1, 11))
 BIN_CENTRES = np.append(np.arange(0.25, 6.0, 0.5), 6.25)   # 13 bins as written by the events stage (last bin is ">= 6")
@@ -32,7 +32,6 @@ def _load(p):
 def event_tables(cfg: Config) -> dict:
     E, OUT = cfg.layout.events_a_files, cfg.layout.aggregate_a
     MODELS, FAMILY, num = cfg.registry.forecasts, cfg.registry.family, cfg.numerics
-    boot_ix = lambda n: block_bootstrap_indices(n, num.bootstrap_resamples, num.bootstrap_block, num.bootstrap_seed)
     inits = sorted({p.name.split("_")[1] for p in Path(E).glob("gfs_*.npz")})
     tab = {}
     for m in MODELS:
@@ -45,7 +44,6 @@ def event_tables(cfg: Config) -> dict:
             if obj == "pooled" and all(len(x["all"]) == 1 for x in per_date):
                 continue
             dates = [k for k, x in enumerate(per_date) if obj == "m000" or len(x["all"]) > 1]
-            boot = boot_ix(len(dates))
 
             def summed(key):
                 """per-date arrays (summed over members for 'pooled', which weights members equally)."""
@@ -67,7 +65,7 @@ def event_tables(cfg: Config) -> dict:
                         S = np.array([s if isinstance(s, np.ndarray) else np.zeros(7) for s in S])
                         tot = S.sum(0)
                         fi.append(tot[5] / tot[3]); beta.append(tot[5] / tot[4]); n.append(tot[6])
-                        fi_b.append(ci90(np.array([S[b].sum(0)[5] / S[b].sum(0)[3] for b in boot])))
+                        fi_b.append(jackknife_ci90(lambda ix, S=S: S[ix].sum(0)[5] / S[ix].sum(0)[3], len(dates), num.bootstrap_block))
                         B = [sum(x for x in (summed(f"t2m_bins/{sign}/{r}/d{d}")[k] for r in regs) if x is not None) for k in range(len(dates))]
                         B = [b for b in B if isinstance(b, np.ndarray)]
                         B = np.sum(B, axis=0) if B else np.zeros((2, len(BIN_CENTRES)))   # no records at this day

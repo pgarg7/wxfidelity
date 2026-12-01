@@ -10,7 +10,7 @@ atomic and finished outputs are skipped (`--overwrite` to redo).
 | `run_a/per_file/era5_{init}_m000.npz` | `hmas stream` | ERA5 spectra `spec/{var}/{Ea,Ea_anom}`, KE, balance, `ke500_climmean` |
 | `events_a/per_file/`, `events_a/tc/` | `hmas events` | temperature, wind and rain extremes statistics; first-pass cyclone tracks (JSON) |
 | `events_b/per_file/` | `hmas beta` | forecast-selected tail statistics |
-| `events_c/per_file/` | `hmas record` | out-of-record 2 m temperatures: per z_a bin, the error within and beyond the local record; how often the forecast itself is beyond it |
+| `events_c/per_file/` | `hmas record` | out-of-record 2 m temperatures: per z_a bin, the error within and beyond the local record; how often the forecast itself is beyond it; the same for the records of other periods of years when `<reference>/t2m_records/` exists |
 | `run_a/`, `events_a/`, `events_b/` records named `{model}mean{M}_{init}_m000` | `hmas ensemble-mean` | the mean of the first M members of a stochastic model, as the records of an ordinary forecast |
 | `ensemble_a/per_group/{model}_{init}.npz` | `hmas ensemble` | ensemble statistics |
 | `consensus_a/per_init/consensus_{init}.npz` | `hmas consensus` | error Gram matrices and cross-spectra |

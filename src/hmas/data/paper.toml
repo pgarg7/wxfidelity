@@ -20,6 +20,8 @@ inits = [
 
 # One entry per forecast. objective: point (point-estimate loss), distributional, or nwp.
 # architecture: the family used in the attribution of variance (none for GFS).
+# training_period: first and last year of the data the weights were trained or fine-tuned on (Supplementary Table S6;
+# validation years are not counted); `hmas record` tests each model beyond the local record of these years.
 # color/marker/filled: the model's identity in every figure (filled = point-estimate, hollow = distributional).
 [[models]]
 name = "aifs"
@@ -27,6 +29,7 @@ label = "AIFS"
 description = "AIFS 1.1"
 objective = "point"
 architecture = "graph"
+training_period = [1979, 2022]
 color = "#2a78d6"
 marker = "o"
 filled = true
@@ -37,6 +40,7 @@ label = "Aurora"
 description = "Aurora, 0.25 degree pretrained"
 objective = "point"
 architecture = "transformer"
+training_period = [1979, 2020]
 color = "#eb6834"
 marker = "s"
 filled = true
@@ -47,6 +51,7 @@ label = "Aurora 1.5"
 description = "Aurora 1.5"
 objective = "point"
 architecture = "transformer"
+training_period = [1981, 2023]
 color = "#7a3510"
 marker = "D"
 filled = true
@@ -57,6 +62,7 @@ label = "FengWu"
 description = "FengWu"
 objective = "point"
 architecture = "transformer"
+training_period = [1979, 2015]
 color = "#eda100"
 marker = "v"
 filled = true
@@ -67,6 +73,7 @@ label = "FuXi"
 description = "FuXi"
 objective = "point"
 architecture = "transformer"
+training_period = [1979, 2015]
 color = "#e87ba4"
 marker = "P"
 filled = true
@@ -77,6 +84,7 @@ label = "GraphCast"
 description = "GraphCast, operational"
 objective = "point"
 architecture = "graph"
+training_period = [1979, 2021]
 color = "#008300"
 marker = "X"
 filled = true
@@ -87,6 +95,7 @@ label = "Pangu"
 description = "Pangu-Weather, 6 h"
 objective = "point"
 architecture = "transformer"
+training_period = [1979, 2017]
 color = "#1baf7a"
 marker = "^"
 filled = true
@@ -97,6 +106,7 @@ label = "SFNO"
 description = "SFNO"
 objective = "point"
 architecture = "spherical"
+training_period = [1979, 2015]
 color = "#d6264f"
 marker = "<"
 filled = true
@@ -107,6 +117,7 @@ label = "AIFS-ENS"
 description = "AIFS-ENS 1.0"
 objective = "distributional"
 architecture = "graph"
+training_period = [1979, 2023]
 color = "#2a78d6"
 marker = "o"
 filled = false
@@ -117,6 +128,7 @@ label = "FCN3"
 description = "FourCastNet 3"
 objective = "distributional"
 architecture = "spherical"
+training_period = [1980, 2016]
 color = "#d6264f"
 marker = ">"
 filled = false
@@ -127,6 +139,7 @@ label = "Atlas"
 description = "Atlas"
 objective = "distributional"
 architecture = "latent"
+training_period = [1980, 2019]
 color = "#7b3fbf"
 marker = "*"
 filled = false
@@ -137,6 +150,7 @@ label = "AtlasCRPS"
 description = "AtlasCRPS"
 objective = "distributional"
 architecture = "latent"
+training_period = [1980, 2019]
 color = "#2f2380"
 marker = "p"
 filled = false
@@ -147,6 +161,7 @@ label = "Aurora 1.5 Ens"
 description = "Aurora 1.5 Ens"
 objective = "distributional"
 architecture = "transformer"
+training_period = [1981, 2023]
 color = "#7a3510"
 marker = "D"
 filled = false
@@ -177,6 +192,12 @@ temperature = [
 ]
 # The three cyclones whose genesis is reported per member: name and start date.
 target_storms = [["DJOUNGOU", "20240213"], ["KRISTY", "20241019"], ["RAGASA", "20250916"]]
+
+[record]
+# Records set recently: the points beyond the local record of the first period but within the record of the second.
+# Models whose training ended by the first period have not seen such values there; models trained to the end of the
+# second have. Each entry: [[first year, last year], [first year, last year]].
+contrasts = [[[1979, 2017], [1979, 2022]], [[1979, 2015], [1979, 2023]]]
 
 [orders]
 # Row orders of individual outputs that differ from the registry order (kept so the stored files are reproduced).

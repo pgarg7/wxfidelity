@@ -125,9 +125,29 @@ equally anomalous (the same z_a in bins of 0.25σ, the same region and lead) but
 | `forecast_record_ratio`, `hit_rate` | how often the forecast itself is beyond the record relative to ERA5, and the share of the ERA5 record area it reaches |
 | `classes`, `ai_minus_nwp` | the mean penalty of the point-estimate, distributional and all AI forecasts and of the physics-based forecast, and their difference |
 
+The comparison points can be matched within each land region (`region`, the headline), within each region and start
+date (`region_date`) or over all land (`land`); a cell that lies in two regions is counted once. Finer matching gives
+smaller penalties, and no matching removes a difference in local predictability between the two sets of points.
+
+**Which record.** By default the record is the reference's (1990–2023). A model has seen only the years it was
+trained on, so give each model its training years in the registry (`training_period = [first, last]`) and build the
+local records of those periods with `hmas prepare reference records --periods 1979-2015,1979-2023,...` (it reads
+ERA5 2 m temperature for the years of the periods, on the days the start dates need). `hmas record` then also writes
+the statistics for every period, and the table gains:
+
+| Key | Meaning |
+|---|---|
+| `training` | each model beyond the record of its own training period (`tables`), a physics-based forecast at the same records (`control`), the class means and the paired difference AI − NWP |
+| `recent` | per contrast (early, late) of the registry's `[record] contrasts`: the points beyond the record of `early` but within that of `late`, so the record was set in the years between. Models trained only to the end of `early` have not seen such values there (`unseen`), models trained to the end of `late` have (`seen`). `beyond_both` repeats it for points neither class has seen, which measures the difference between the classes themselves; `across_models` is an exact permutation test with the models as units |
+
+Class means and differences give the penalty for the matching within regions and within regions and dates, in
+kelvin, and as the mean over the daily leads (`*_lead_mean`: value, lower and upper end).
+
 A physics-based forecast has no training range, so a penalty that AI forecasts share with it is not a failure to
-extrapolate. 90 % intervals are from the block jackknife over the start dates. `hmas record` reads the 2 m
-temperature of member m000 of every forecast (it needs the forecast files, not only the cohort's diagnostics).
+extrapolate. It is a fair control only if it is verified like the AI forecasts: a forecast that starts from another
+analysis carries that analysis's difference from ERA5 into every tail statistic. 90 % intervals are from the block
+jackknife over the start dates. `hmas record` reads the 2 m temperature of member m000 of every forecast (it needs
+the forecast files, not only the cohort's diagnostics).
 
 ## Shared error (`hmas.stages.consensus`, `hmas.aggregate.consensus`)
 
@@ -206,15 +226,16 @@ detection, stitching and matching as in [GENESIS_PROTOCOL.md](GENESIS_PROTOCOL.m
 | `energy` | a conditional mean keeps KE_f/KE_a = 1 − (1 − P̄) KE′/KE_a (P̄ from member agreement, KE′ the anomaly energy) | each forecast's kinetic-energy ratio to ERA5; also the ASI of the predicted curve and of ERA5 itself |
 | `members` | a member of an ideal sampler has R = 1, FI = P̂, ρ² = P̂²; a conditional mean has ρ² = P̂ | energy-weighted band values of every forecast |
 | `averaging` | the mean of M calibrated members has √((1 + 1/M)/2) of a member's RMSE; MSE_M = A + S/M with A = S | fitted A/S and the measured ratios |
-| `p_hat` | for a calibrated ensemble member skill equals member agreement; FI²/P̂ ≤ P | skill/agreement per band, and for Z500 the unpredictable energy against the combination bound |
+| `p_hat` | for a calibrated ensemble member skill equals member agreement; FI²/P̂ ≤ P | skill/agreement per band, and for Z500 the unpredictable energy against two upper bounds with their 90 % intervals: the best combination of the forecasts, and the average of the ensemble means (no member noise). Both checks bound P from below; nothing bounds it from above |
 | `information` | the SFS information term counting each degree once (the paper) or each of its 2ℓ + 1 orders | both, for three values of the clip |
 
 ## Uncertainty (`hmas.stats`)
 
-Moving-block bootstrap over start dates in time order (blocks of 3, 2000 resamples, seed 20261023) for means, and a
-delete-one-block jackknife for ratio statistics, θ̂ ± t·SE_jack with t the 0.95 quantile of Student's t on (blocks − 1)
-degrees of freedom (`hmas.stats.t95`; 1.833 for the paper's ten blocks, stored as `jackknife_quantile` in
-`model_tables.json`); all intervals are 90 %.
+Every interval over start dates is a delete-one-block jackknife over the dates in time order (blocks of 3), θ̂ ± t·SE_jack
+with t the 0.95 quantile of Student's t on (blocks − 1) degrees of freedom (`hmas.stats.t95`; 1.833 for the paper's ten
+blocks, stored as `jackknife_quantile` in `model_tables.json`), for means (`hmas.stats.mean_ci90`) and for ratio
+statistics (`hmas.stats.jackknife_ci90`) alike; all intervals are 90 %. With ten blocks a percentile moving-block
+bootstrap covers about 80–85 % for a nominal 90 %, so it is not used for intervals.
 
 ## Shorter forecasts
 

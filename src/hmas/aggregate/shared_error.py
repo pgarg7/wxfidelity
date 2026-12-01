@@ -33,7 +33,11 @@ For every variable (z500, t850, t2m, u500), region (global, nhx, tropics) and da
                    exist on every date, in sample and with the weights fitted on the other blocks of dates
                    (cross-validated), and of the plain average of the AI models (equal_weight_mean). Every such
                    combination is a function of the initial state and of noise independent of eps, so its error
-                   energy is an upper bound on U.
+                   energy is an upper bound on U. 'ensemble_means_equal_weight' is the plain average of the means of
+                   infinitely many members of the stochastic models with two members on every date (the error
+                   covariance of such a mean with itself is the covariance of its two members' errors): it removes the
+                   member noise and is the tightest of the bounds. Each has a 90% interval ('_ci'; for the
+                   cross-validated value the weights are fitted again without the deleted block).
 Scale-resolved (z500 and u500): the same covariances and error energies per spherical-harmonic degree, from the error
 cross-spectra. Dates are averaged in Gram space before any ratio is formed (the expectation form).
 A class without pairs in the cohort (for example a cohort with one distributional model) gives NaN.
@@ -168,21 +172,52 @@ def shared_error(cfg: Config) -> dict | None:
             res["budget_gfs"] = {"shared": cag.tolist(), "not_shared": (var_class(G, [GFS]) - cag).tolist()}
             res["per_forecast"] = {str(d): per_forecast(Gs, days.index(d)) for d in days}
             # upper bound on the unpredictable energy U: the best fixed-weight combination of the AI forecasts
-            ins, cv, mmm = [], [], []
-            for t in range(len(days)):
-                g = G[t]
-                mmm.append(float(g[np.ix_(AIX, AIX)].sum() / len(AIX) ** 2) if AIX else float("nan"))
-                try:
-                    w = combo_weights(g, combo); ins.append(float(w @ g[np.ix_(combo, combo)] @ w))
-                    tot = 0.0
-                    for b in blocks:
-                        wt = combo_weights(mean(np.setdiff1d(np.arange(n), b))[t], combo)
-                        tot += len(b) * float(wt @ np.nanmean(Gs[b, t], axis=0)[np.ix_(combo, combo)] @ wt)
-                    cv.append(tot / n)
-                except (np.linalg.LinAlgError, ValueError):               # fewer than two forecasts, or a singular matrix
-                    ins.append(float("nan")); cv.append(float("nan"))
-            res["combo_bound"] = {"in_sample": ins, "cross_validated": cv, "equal_weight_mean": mmm}
-            if 5 in days and len(combo) > 1 and np.isfinite(ins[days.index(5)]):
+            NF = [m for m in DIST if f"{m}/m001" in every]                # stochastic models with a second member on every date
+
+            def noise_free(g):
+                """Gram matrix of the ensemble means of infinitely many members of the stochastic models NF: the error
+                covariance of such a mean with itself is the covariance of the errors of two members."""
+                ix = [K[f"{m}/m000"] for m in NF]
+                h = g[..., ix, :][..., :, ix].copy()
+                for k, m in enumerate(NF):
+                    h[..., k, k] = g[..., K[f"{m}/m000"], K[f"{m}/m001"]]
+                return h
+
+            def bound(ix, t, sub, how):
+                """Error energy at day index t of a combination over the dates ix: sub(g) is the Gram matrix of the
+                combined forecasts. 'equal': plain average; 'fitted': weights fitted on these dates; 'cv': weights
+                fitted without each block in turn and applied to it."""
+                g = sub(mean(ix)[t]); k = len(g)
+                if how == "equal":
+                    return float(g.sum() / k ** 2)
+                w1 = lambda x: (lambda w: w / w.sum())(np.linalg.solve(x, np.ones(k)))
+                if how == "fitted":
+                    w = w1(g); return float(w @ g @ w)
+                tot = 0.0; ix = np.asarray(ix)
+                for b in blocks:
+                    held = np.intersect1d(ix, b)
+                    if len(held):
+                        w = w1(sub(mean(np.setdiff1d(ix, b))[t])); tot += len(held) * float(w @ sub(np.nanmean(Gs[held, t], axis=0)) @ w)
+                return tot / len(ix)
+            pick = lambda g: g[np.ix_(combo, combo)]
+            specs = {"in_sample": (pick, "fitted"), "cross_validated": (pick, "cv"), "equal_weight_mean": (lambda g: g[np.ix_(AIX, AIX)], "equal")}
+            if NF:
+                specs |= {"ensemble_means_equal_weight": (noise_free, "equal")}
+            res["combo_bound"] = {}
+            for name, (sub, how) in specs.items():
+                vals, cis = [], []
+                for t in range(len(days)):
+                    try:
+                        if (how != "equal" and len(combo) < 2) or not AIX:
+                            raise ValueError
+                        v0 = bound(np.arange(n), t, sub, how)
+                        if not np.isfinite(v0):
+                            raise ValueError
+                        vals.append(v0); cis.append(jackknife_ci90(lambda ix, t=t, sub=sub, how=how: bound(ix, t, sub, how), n, block).tolist())
+                    except (np.linalg.LinAlgError, ValueError):           # fewer than two forecasts, or a singular matrix
+                        vals.append(float("nan")); cis.append([float("nan"), float("nan")])
+                res["combo_bound"][name] = vals; res["combo_bound"][name + "_ci"] = np.array(cis).T.tolist()
+            if 5 in days and len(combo) > 1 and np.isfinite(res["combo_bound"]["in_sample"][days.index(5)]):
                 res["combo_bound"]["weights_day5"] = dict(zip(combo_names, combo_weights(G[days.index(5)], combo).tolist()))
             out[f"{v}/{reg}"] = res
     # scale-resolved: shared error energy and error energy per degree

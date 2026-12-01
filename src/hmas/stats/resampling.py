@@ -1,10 +1,13 @@
 """Uncertainty over start dates (manuscript Methods, "Uncertainty").
 
-Plain date means use 90% percentile intervals from a moving-block bootstrap over the start dates in time order (block
-3, so overlapping 15-day verification windows stay together; Kunsch 1989), 2000 resamples, the same resamples for
-every forecast (paired). Nonlinear statistics of date means use a delete-one-block jackknife over the same blocks,
-with the Student-t quantile for (number of blocks - 1) degrees of freedom (1.833 for the paper's ten blocks), because
-the jackknife variance is itself estimated from that many deleted blocks.
+Every 90% interval over the start dates is a delete-one-block jackknife over the dates in time order (blocks of 3, so
+that overlapping 15-day verification windows stay together), with the Student-t quantile for (number of blocks - 1)
+degrees of freedom (1.833 for the paper's ten blocks), because the jackknife variance is itself estimated from that
+many deleted blocks. For a plain mean over dates this is the classical t interval of the block means; for a nonlinear
+statistic of date means (spectral ratios, SFI, SII, balance ratios) it is the delta-method interval. With ten blocks a
+percentile moving-block bootstrap covers about 85% for a nominal 90% (it has neither the t quantile nor the
+small-sample variance correction), so it is no longer used for intervals; ``block_bootstrap_indices`` remains for
+resampling tests.
 With fewer than 9 start dates the block is shortened to a third of the dates (``effective_block``), so a small cohort
 still has at least three blocks; the paper's 30 dates use blocks of 3.
 """
@@ -70,12 +73,20 @@ def ci90(samples):
     return np.nanpercentile(samples, [5, 95], axis=0)
 
 
-def jackknife_ci90(stat, n, block=BLOCK):
-    """Delete-one-block jackknife for nonlinear statistics of date means (spectral ratios, SFI, SII, balance ratios).
+def mean_ci90(x, block=BLOCK, func=None):
+    """90% interval of a mean over start dates: x has the dates on its first axis; ``func`` (optional) maps the date
+    mean to the statistic (e.g. a lead-time horizon). NaNs are ignored in the mean. Returns (lo, hi) stacked."""
+    x = np.asarray(x, dtype=float)
+    f = func or (lambda m: m)
+    return jackknife_ci90(lambda ix: f(np.nanmean(x[ix], axis=0)), len(x), block)
 
-    The percentile block bootstrap is biased low for these, because resamples with duplicated dates add noise to
-    |log R|. Returns (lo, hi) = theta_hat -/+ t SE_jack with t = t95(g - 1) for g blocks (1.833 for g = 10; the
-    normal 1.645 would make the intervals 11% too narrow); ``stat(idx)`` evaluates the statistic on dates idx."""
+
+def jackknife_ci90(stat, n, block=BLOCK):
+    """Delete-one-block jackknife interval of a statistic of the start dates (means and nonlinear statistics of date
+    means alike).
+
+    Returns (lo, hi) = theta_hat -/+ t SE_jack with t = t95(g - 1) for g blocks (1.833 for g = 10; the normal 1.645
+    would make the intervals 11% too narrow); ``stat(idx)`` evaluates the statistic on dates idx."""
     block = effective_block(n, block)
     full = np.asarray(stat(np.arange(n)), dtype=float)
     blocks = [np.arange(s, min(s + block, n)) for s in range(0, n, block)]

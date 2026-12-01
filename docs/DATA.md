@@ -114,6 +114,7 @@ verification and cyclone-surface files use the same reader), and
 | `era5_static.nc` (`lsm`, 721 × 1440, `latitude` from 90°) | `hmas prepare static` (ERA5 land-sea mask) | extremes, maps, cyclone genesis, screening |
 | `t2m_reference/d{doy:03d}_h{HH}.npz` (`a`, `b`, `centre_year`, `sigma`, `tmin`, `tmax`) | `hmas prepare reference` | extremes, tail calibration, maps, screening |
 | `t2m_moments/` | `hmas prepare reference moments` | the reference step |
+| `t2m_records/d{doy:03d}_h{HH}.npz` (`periods`, `tmin`, `tmax`) | `hmas prepare reference records --periods ...` | optional: local records over other periods of years (e.g. the models' training periods) for `hmas record` |
 | `ibtracs.csv` | IBTrACS since-1980 CSV (two header rows) | cyclones, date selection |
 | `cmorph/cmorph_YYYYMMDD.nc` | `hmas prepare cmorph` | rainfall, screening |
 | `regions.json` (optional) | the packaged `hmas/data/regions.json` is used otherwise | extremes |

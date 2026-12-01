@@ -1,4 +1,6 @@
 """The packaged registry reproduces the cohort lists of the original analysis."""
+import pytest
+
 from hmas.registry import PAPER, load_registry
 
 POINT = ["aifs", "aurora", "aurora15", "fengwu", "fuxi", "graphcast", "pangu", "sfno"]
@@ -49,3 +51,14 @@ def test_model_names_cannot_break_file_names():
     import pytest
     with pytest.raises(ValueError, match="letters and digits"):
         PAPER.with_models([{"name": "my_model", "label": "x", "objective": "point"}])
+
+
+def test_training_periods():
+    reg = load_registry()
+    tp = reg.training_period
+    assert set(tp) == set(reg.ai) and tp["fengwu"] == (1979, 2015) and tp["aurora15"] == (1981, 2023) and "gfs" not in tp
+    assert reg.extra["record"]["contrasts"][0] == [[1979, 2017], [1979, 2022]]
+    added = reg.with_models([{"name": "mine", "label": "m", "objective": "point", "training_period": [1980, 2018]}])
+    assert added.training_period["mine"] == (1980, 2018)
+    with pytest.raises(ValueError, match="training_period"):
+        reg.with_models([{"name": "bad", "label": "b", "objective": "point", "training_period": [2020, 2010]}])
