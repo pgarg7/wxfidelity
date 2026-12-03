@@ -111,6 +111,8 @@ The analysis of the revised paper. Definitions change, so scores are not compara
 - Robustness for other cohorts: the resampling block is shortened for cohorts of fewer than 9 start dates (the
   paper's 30 keep blocks of 3); genesis scoring uses only the registry's forecasts; model names are checked (letters and digits); the error-doubling window uses the
   available leads in 24–120 h; tables skip forecasts without records; genesis summaries of empty groups are NaN.
+- The source data of the paper's figures are deposited on Zenodo (https://doi.org/10.5281/zenodo.24800127); the README
+  points to them and `docs/DATA.md` lists which deposited table belongs to which figure of `wxfidelity figures`.
 
 ### Removed
 - `HMASEvaluator`, `HMASResult`, `MetricsComputer`, `NetCDFForecastStore`, `ERA5VerificationSource`,

@@ -84,7 +84,8 @@ pytest -q                                                         # ~1 minute
 
 2. **Get the cohort's diagnostics.** These are the cohort's per-forecast records; for the paper's cohort, its reduced
    diagnostics. The DOI of their Zenodo record is in README.md and CITATION.cff once published; if it is not there,
-   ask the user.
+   ask the user. The record 10.5281/zenodo.24800127 that README.md names is a different deposit: it holds the numbers
+   drawn in the paper's figures (`docs/DATA.md`, "Source data of the paper's figures"), not these per-forecast records.
    - **Copy them** into `[paths] results`, so that `run_a/`, `events_a/`, ... sit directly in it:
      `mkdir -p RESULTS && cp -r DOWNLOAD/. RESULTS/` (the `/.` copies the contents, also into an existing folder). Copy
      rather than point at the download, because the evaluation writes there.
@@ -182,6 +183,9 @@ automatically.
    ```
 
    This compares the rebuilt tables with the stored ones; `"differ": []` means identical.
+5. To check a rebuilt figure against the published one, compare the table written beside it in `figures_e/` with the
+   paper's source data (https://doi.org/10.5281/zenodo.24800127). `docs/DATA.md`, "Source data of the paper's figures",
+   lists which table belongs to which figure. That record holds the figures' numbers only and does not replace step 1.
 
 ## Recipe D — SFS from the user's ensemble
 

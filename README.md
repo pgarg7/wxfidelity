@@ -134,6 +134,11 @@ records of step 2), step 3 alone rebuilds every table and figure; `wxfidelity pa
 against stored tables. The date screening that chose the 30 start dates is `wxfidelity prepare screen-temperature`,
 `screen-hazards` and `select-dates` ([docs/SCREENING_PROTOCOL.md](docs/SCREENING_PROTOCOL.md)).
 
+The numbers drawn in every figure of the paper are deposited on Zenodo, one table per figure:
+[10.5281/zenodo.24800127](https://doi.org/10.5281/zenodo.24800127). They have the rows and values of the tables that
+`wxfidelity figures` writes beside each figure, and [docs/DATA.md](docs/DATA.md#source-data-of-the-papers-figures) says
+which table belongs to which figure.
+
 ### From Python
 
 ```python

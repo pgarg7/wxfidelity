@@ -125,3 +125,55 @@ climatology files for those start dates' days of year from WeatherBench 2.
 so anyone with the deposited reduced diagnostics of the paper can rebuild every table and figure without the forecasts:
 point `paths.results` at a folder that contains `run_a/`, `events_a/`, `events_b/`, `ensemble_a/`, `consensus_a/`,
 `genesis_a/tracks/` and `maps_a/` (see [OUTPUTS.md](OUTPUTS.md)).
+
+## Source data of the paper's figures
+
+The numbers drawn in every figure of the paper are deposited on Zenodo, https://doi.org/10.5281/zenodo.24800127, as one
+comma-separated table per figure of the main text and of the Supplementary Information, with a read-me that lists the
+columns of every table. Each table has the rows and values of the table that `wxfidelity figures` writes beside that
+figure in `<results>/figures_e`. A figure can therefore be redrawn from its table, and a figure rebuilt with
+`wxfidelity figures NAME` can be compared with the published one number by number.
+
+The deposit names its tables after the figure numbers of the paper, and the package names them after the figure code:
+
+| In the deposit, `Source_Data_....csv` | `wxfidelity figures` name | In `figures_e/` |
+|---|---|---|
+| `Figure_1` | `fig3_skill` | `main_fig3_skill.csv` |
+| `Figure_2` | `fig1_activity_information` | `main_fig1_activity_information_day5.csv` |
+| `Figure_3` | `fig2_ratio_information` | `main_fig2_ratio_information_u500_day5.csv` |
+| `Figure_4` | `fig5_balance` | `main_fig5_balance_day5.csv` |
+| `Figure_5` | `fig4_energy` | `main_fig4_energy.csv` |
+| `Figure_6` | `fig6_consensus` | `main_fig6_consensus_z500.csv` |
+| `Figure_7` | `fig7_tails` | `main_fig7_tails.csv` |
+| `Figure_8` | `fig9_hmas` | `main_fig9_hmas_day5.csv` |
+| `Figure_9` | `fig8_triptych` | `main_fig8_triptych.csv` |
+| `Supplementary_Figure_S1` | `supp_s2_regional_z500` | `supp_s2_regional_rmse_z500.csv` |
+| `Supplementary_Figure_S2` | `supp_s9_t2m` | `supp_s9_rmse_t2m_vs_gfs.csv` |
+| `Supplementary_Figure_S3` | `supp_s10_t850` | `supp_s10_rmse_t850_vs_gfs.csv` |
+| `Supplementary_Figure_S4` | `supp_s11_rmse_all` | `supp_s11_rmse_nine_variables.csv` |
+| `Supplementary_Figure_S5` | `supp_s12_regional_t` | `supp_s12_regional_rmse_t2m_t850.csv` |
+| `Supplementary_Figure_S6` | `supp_s17_ensembles` | `supp_s17_ensembles.csv` |
+| `Supplementary_Figure_S7` | `supp_s1_ratio_information_z500` | `supp_s1_ratio_information_z500_day5.csv` |
+| `Supplementary_Figure_S8` | `supp_ceiling` | `supp_ceiling.csv` |
+| `Supplementary_Figure_S9` | `supp_s20_theory_tests` | `supp_s20_theory_tests.csv` |
+| `Supplementary_Figure_S10` | `supp_tc` | `supp_tc.csv` |
+| `Supplementary_Figure_S11` | `supp_s3_hmas_corr` | `supp_s3_hmas_correlation.csv` |
+| `Supplementary_Figure_S12` | `supp_s4_balance_leads` | `supp_s4_balance_leads.csv` |
+| `Supplementary_Figure_S13` | `supp_s18_ke_spectra` | `supp_s18_ke_spectra.csv` |
+| `Supplementary_Figure_S14` | `supp_s21_ensemble_means` | `supp_s21_ensemble_means.csv` |
+| `Supplementary_Figure_S15` | `supp_s5_consensus_t` | `supp_s5_consensus_t850_t2m.csv` |
+| `Supplementary_Figure_S16` | `supp_s19_consensus_dates` | `supp_s19_consensus_dates.csv` |
+| `Supplementary_Figure_S17` | `supp_s22_record_matched` | `supp_s22_record_matched.csv` |
+| `Supplementary_Figure_S18` | `supp_rain_wind` | `supp_rain_wind.csv` |
+| `Supplementary_Figure_S19` | `supp_s16_maps` | `supp_s16_extreme_maps.csv` |
+| `Supplementary_Figure_S20a` | `supp_s6_events` | `supp_s6a_events_alpha.csv` |
+| `Supplementary_Figure_S20b` | `supp_s6_events` | `supp_s6b_events_tail_fidelity.csv` |
+| `Supplementary_Figure_S21` | `supp_s7_hmas_days` | `supp_s7_hmas_days3_15.csv` |
+| `Supplementary_Figure_S22` | `supp_s8_weights` | `supp_s8_hmas_weights.csv` |
+
+Main Figures 3 and 6 and Supplementary Figures S7, S8, S9, S13 and S14 have a second table in the deposit
+(`Source_Data_...._curves.csv`) with every spherical-harmonic degree of their curves, of which the first table lists
+selected degrees.
+
+The deposit holds the numbers that are drawn. To rebuild the figures with `wxfidelity figures`, the results folder of
+the previous section is needed.

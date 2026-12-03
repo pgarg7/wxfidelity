@@ -7,6 +7,22 @@ repository-code: "https://github.com/pgarg7/wxfidelity"
 authors:
   - family-names: Garg
     given-names: Piyush
+references:
+  - type: data
+    title: "Source data for the figures of 'The training recipe matters more than the architecture in AI weather prediction'"
+    authors:
+      - family-names: Garg
+        given-names: Piyush
+      - family-names: Gergel
+        given-names: Diana R.
+      - family-names: Shao
+        given-names: Andrew E.
+      - family-names: Yacalis
+        given-names: Galen J.
+    doi: 10.5281/zenodo.24800127
+    publisher:
+      name: Zenodo
+    scope: "The numbers drawn in every figure of the paper, one table per figure"
 preferred-citation:
   type: article
   title: "The training recipe matters more than the architecture in AI weather prediction"
