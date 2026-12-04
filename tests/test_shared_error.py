@@ -1,5 +1,6 @@
 """Shared error as energy: the error budget identities, the combination bound, and why correlations mislead."""
 import json
+from pathlib import Path
 
 import numpy as np
 import pytest
@@ -62,3 +63,36 @@ def test_stack_and_class_means_skip_missing_forecasts():
     assert np.isnan(cov_class(G, [])).all() and var_class(G, [0])[0] == pytest.approx(0.5 * (g1[0, 0, 0] + 1.0))
     assert member_var(G, [(1, 2)])[0] == pytest.approx(0.5 * (0.5 * (g1[0, 1, 1] + 1.0) + g1[0, 2, 2]))
     json.dumps(error_budget(1.0, 0.4))                                       # plain floats: serialisable
+
+
+def test_shared_error_for_single_start_dates(tmp_path):
+    """The table also gives the shared error of each pair class, relative to two members of one model, for every start
+    date on its own (the individual values behind the pooled ratio); a date on which a class has no pair gives NaN."""
+    from wxfidelity.aggregate.shared_error import shared_error
+    from wxfidelity.config import config_from_dict
+    from wxfidelity.io.results import read_json
+    cfg = config_from_dict({"paths": {"results": str(tmp_path)}})                   # the paper's cohort: 8 point-estimate, 5 distributional, GFS
+    reg = cfg.registry; order = [f"{m}/m000" for m in reg.point + reg.distributional] + ["gfs/m000"] + [f"{m}/m001" for m in reg.distributional]
+    rng = np.random.default_rng(5); days = list(range(1, 16)); C = Path(cfg.layout.consensus_inits); C.mkdir(parents=True)
+    grams = []
+    for q in range(4):
+        objs = order if q else [o for o in order if not o.endswith("/m001")]          # the first date has no second members
+        e = rng.normal(size=(len(days), len(objs), 300)) + rng.normal(size=(len(days), 1, 300)); G = np.einsum("tik,tjk->tij", e, e) / 300
+        grams.append((objs, G)); arrays = {"days": np.array(days)}
+        for v in ("z500", "t850", "t2m", "u500"):
+            for r in ("global", "nhx", "tropics"):
+                arrays[f"gram__{v}__{r}"] = G
+        for v in ("z500", "u500"):
+            arrays[f"xspec__{v}"] = np.repeat(G[[0, 2, 4, 6, 9, 14], :, :, None], 201, axis=3)
+        np.savez(C / f"consensus_2025010{q + 1}T000000Z.npz", meta=json.dumps({"init": f"2025010{q + 1}T000000Z", "objects": objs}), **arrays)
+    shared_error(cfg)
+    S = read_json(cfg.layout.aggregate_b / "shared_error.json"); r = S["z500/global"]["per_date_rel_within"]
+    assert S["inits"] == [f"2025010{q + 1}T000000Z" for q in range(4)] and "per_date_rel_within" not in S["z500/nhx"]
+    assert set(r) == {"point-point", "point-dist", "dist-dist", "AI-AI", "AI-GFS"} and np.array(r["point-point"], float).shape == (4, 15)
+    assert np.isnan(np.array(r["point-point"], float)[0]).all()                      # no pair of members on the first date
+    K = {n: k for k, n in enumerate(grams[2][0])}; G = grams[2][1]
+    within = np.mean([G[:, K[f"{m}/m000"], K[f"{m}/m001"]] for m in reg.distributional], axis=0)
+    from itertools import combinations
+    pp = np.mean([G[:, K[f"{a}/m000"], K[f"{b}/m000"]] for a, b in combinations(reg.point, 2)], axis=0)
+    assert np.array(r["point-point"], float)[2] == pytest.approx(pp / within)
+

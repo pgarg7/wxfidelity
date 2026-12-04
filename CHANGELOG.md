@@ -113,6 +113,12 @@ The analysis of the revised paper. Definitions change, so scores are not compara
   available leads in 24–120 h; tables skip forecasts without records; genesis summaries of empty groups are NaN.
 - The source data of the paper's figures are deposited on Zenodo (https://doi.org/10.5281/zenodo.24800127); the README
   points to them and `docs/DATA.md` lists which deposited table belongs to which figure of `wxfidelity figures`.
+- Individual values behind the means of two figures (the journal's rule for graphs of a mean with an interval).
+  `fig6_consensus` draws one panel per pair class, with every start date as a thin line behind the pooled curve and its
+  interval; `aggregate_b/shared_error.json` gains `inits` and, for the global region, `per_date_rel_within` (the shared
+  error of each pair class relative to two members of one model, from one start date), and no other number of the
+  table changes. `supp_s22_record_matched` draws a dot for every forecast behind each class mean. A shared-error table
+  written before this change has to be built again (`wxfidelity aggregate shared-error`) before Fig. 6 is drawn.
 
 ### Removed
 - `HMASEvaluator`, `HMASResult`, `MetricsComputer`, `NetCDFForecastStore`, `ERA5VerificationSource`,

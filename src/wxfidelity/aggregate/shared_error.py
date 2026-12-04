@@ -28,6 +28,8 @@ For every variable (z500, t850, t2m, u500), region (global, nhx, tropics) and da
     budget_point   [shared with the other point-estimate models, specific to the model]
     budget_dist    [shared with the other distributional models, the model's own systematic error, member noise]
     budget_gfs     [shared with the AI models, not shared]
+    per_date_rel_within   (global only) rel_within_<class> from the Gram matrix of ONE start date, for every date in
+                   ``inits``: the individual values behind the pooled ratio and its interval (main-text Fig. 6b)
     per_forecast   the same budget for each forecast (shared = mean covariance with the other AI models)
     combo_bound    error energy of the best fixed-weight combination (weights summing to one) of the AI forecasts that
                    exist on every date, in sample and with the weights fitted on the other blocks of dates
@@ -127,7 +129,8 @@ def shared_error(cfg: Config) -> dict | None:
     every = {o for o in order if all(o in meta["objects"] for meta, _ in recs)}       # forecasts present on every date
     combo_names = [order[i] for i in AIX if order[i] in every] + [f"{m}/m001" for m in DIST if f"{m}/m001" in every]
     combo = [K[c] for c in combo_names]
-    out = {"n_dates": n, "days": days, "order": order, "n_pairs": {c: len(p) for c, p in classes.items()}, "combo_members": combo_names}
+    out = {"n_dates": n, "inits": [m["init"] for m, _ in recs], "days": days, "order": order, "n_pairs": {c: len(p) for c, p in classes.items()},
+           "combo_members": combo_names}
     b_ = effective_block(n, block)
     blocks = [np.arange(s, min(s + b_, n)) for s in range(0, n, b_)]
 
@@ -171,6 +174,11 @@ def shared_error(cfg: Config) -> dict | None:
             res["budget_dist"] = {"shared": cdd.tolist(), "own_systematic": (cw - cdd).tolist(), "member_noise": (member_var(G, classes[WITHIN]) - cw).tolist()}
             res["budget_gfs"] = {"shared": cag.tolist(), "not_shared": (var_class(G, [GFS]) - cag).tolist()}
             res["per_forecast"] = {str(d): per_forecast(Gs, days.index(d)) for d in days}
+            if reg == "global":
+                # every start date on its own (the individual values behind a mean with an interval): the same ratio
+                # from ONE date's Gram matrix; NaN where a class has no pair on that date
+                res["per_date_rel_within"] = {c: [(cov_class(g, classes[c]) / cov_class(g, classes[WITHIN])).tolist() for g in Gs]
+                                              for c in classes if c != WITHIN}
             # upper bound on the unpredictable energy U: the best fixed-weight combination of the AI forecasts
             NF = [m for m in DIST if f"{m}/m001" in every]                # stochastic models with a second member on every date
 

@@ -567,18 +567,84 @@ def _error_budget(ax, r, rows, var, day=5):
     ax.set_ylim(len(order) - 0.35, -0.6); ax.spines["left"].set_visible(False); ax.set_xlim(0, max(tot) * 1.03)
 
 
+DATE_KW = dict(color="#8f8e88", linewidth=0.4, alpha=0.5, solid_capstyle="round", zorder=1)       # one start date
+PAIR_SHORT = {"point-point": "Point ↔ point", "point-dist": "Point ↔ distrib.", "dist-dist": "Distrib. ↔ distrib.", "AI-GFS": "AI ↔ GFS"}
+
+
+def _pair_panels(fig, y0, h, classes, dates, pooled, ci, days, ylabel, letter, title, ref, xlabel=True):
+    """One small panel per pair class on a shared y-axis: every start date as a thin grey line, the 90% interval as a band
+    and the pooled curve on top (on a white outline, so that it stays legible over the single dates); the reference (two
+    members of one model) is repeated in every panel as the thick grey line. With one panel per class the thirty lines
+    of one class do not hide another class."""
+    x0, w, gap = 0.6, 1.49, 0.18
+    allv = [np.asarray(x[c], float) for x in (pooled, ci, dates) for c in classes] + [np.atleast_1d(np.asarray(ref, float))]
+    yl = fit(allv, pad=0.03); axes = []
+    for k, c in enumerate(classes):
+        ax = ax_in(fig, x0 + k * (w + gap), y0, w, h); kw = LINE_KW(c); axes.append(ax); lw = max(kw["linewidth"], 1.2)
+        for y in dates[c]:
+            ax.plot(days, np.asarray(y, float), **DATE_KW)
+        lo, hi = np.asarray(ci[c], float); ax.fill_between(days, lo, hi, color=kw["color"], alpha=0.25, linewidth=0, zorder=2)
+        if np.ndim(ref):
+            ax.plot(days, ref, solid_capstyle="butt", zorder=2.5, **LINE_KW(WITHIN))
+        else:
+            ax.axhline(ref, zorder=2.5, **LINE_KW(WITHIN))
+        ax.plot(days, pooled[c], color="white", linewidth=lw + 1.6, solid_capstyle="butt", zorder=2.8)
+        ax.plot(days, pooled[c], solid_capstyle="butt", zorder=3, **(kw | {"linewidth": lw}))
+        ax.set_ylim(*yl); lead(ax, days, label=xlabel); ax.set_xticks([1, 5, 10, 15])
+        if k:
+            no_y(ax)
+        else:
+            ax.set_ylabel(ylabel)
+        ax.annotate(PAIR_SHORT[c], (0.5, 1.0), xycoords="axes fraction", xytext=(0, 3.0), textcoords="offset points", fontsize=FS["title"],
+                    ha="center", va="bottom", annotation_clip=False)
+    P.panel(axes[0], letter, title, pad=14.5)
+    return axes
+
+
 def fig6_consensus(var="z500"):
-    """a: error correlation by pair class (as the submission); b: the same pairs measured as shared error energy, relative to
-    two members of one model; c: that ratio per spherical-harmonic degree at day 5; d: the error budget of every forecast."""
+    """a: error correlation by pair class; b: the same pairs measured as shared error energy, relative to two members of one
+    model; c: that ratio per spherical-harmonic degree at day 5; d: the error budget of every forecast. In a and b every
+    start date is drawn behind the pooled curve and its interval (journal display-item policy), one pair class per panel."""
     Cc = json.load(open(A / "consensus_tables.json")); days = np.array(Cc["days"]); r = Cc[f"{var}/global"]; rows = []
     SE = json.load(open(A.parent / "aggregate_b" / "shared_error.json")); se = SE[f"{var}/global"]
-    FH = 5.95; fig = fig_in(FH)
-    ax = ax_in(fig, 0.6, 3.75, 2.95, 1.85); _classes(ax, r, days, rows, var); ax.set_ylabel("Mean pairwise error correlation")
-    P.panel(ax, "a", f"Error correlation by pair class, {var.upper()}")
-    ax = ax_in(fig, 4.2, 3.75, 2.9, 1.85); _shared_energy(ax, se, days, rows, var); ax.set_ylabel("Shared error ÷ two members of one model")
-    P.panel(ax, "b", "Shared error energy by pair class")
-    _class_key(fig, 3.02, ["point-point", "point-dist", "dist-dist", "AI-GFS", WITHIN])
-    ax = ax_in(fig, 0.6, 0.78, 2.95, 1.85); X = SE[f"xspec/{var}"]; t = X["days"].index(5); l = np.arange(1, 201); allv = [[1.0]]
+    if "per_date_rel_within" not in se or "inits" not in SE:
+        raise KeyError("shared_error.json holds no values for single start dates: build the shared-error table again (shared_error.py; `wxfidelity aggregate shared-error`)")
+    PDc = per_date()["consensus"]
+    if PDc["inits"] != SE["inits"]:
+        raise ValueError("per_date_tables.json and shared_error.json list different start dates; build both tables again")
+    labs = ["point-point", "point-dist", "dist-dist", "AI-GFS"]; inits = [i[:8] for i in SE["inits"]]
+    FH = 6.4; fig = fig_in(FH); PH = 1.12            # low enough for the figure and its legend to share a page
+    # ---- a: error correlation, every start date behind the pooled curve
+    for lab in labs + [WITHIN]:
+        y = np.array(r[f"r_{lab}"]); ci = np.array(r[f"r_{lab}_ci"])
+        for d, v, lo, hi in zip(days, y, ci[0], ci[1]):
+            rows.append({"variable": var, "pair_class": lab, "day": int(d), "mean_error_correlation": round(float(v), 4),
+                         "ci90_lo": round(float(lo), 4), "ci90_hi": round(float(hi), 4)})
+    _pair_panels(fig, 4.88, PH, labs, PDc[var], {c: r[f"r_{c}"] for c in labs}, {c: r[f"r_{c}_ci"] for c in labs}, days,
+                 "Mean pairwise\nerror correlation", "a", f"Error correlation by pair class, {var.upper()}", np.array(r[f"r_{WITHIN}"]), xlabel=False)
+    # ---- b: shared error energy relative to two members of one model
+    for lab in labs:
+        y = np.array(se[f"rel_within_{lab}"]); ci = np.array(se[f"rel_within_{lab}_ci"])
+        for d, v, lo, hi, c in zip(days, y, ci[0], ci[1], se[f"cov_{lab}"]):
+            rows.append({"panel": "b", "variable": var, "pair_class": lab, "day": int(d), "shared_error_energy": round(float(c), 4),
+                         "relative_to_two_members": round(float(v), 4), "ci90_lo": round(float(lo), 4), "ci90_hi": round(float(hi), 4)})
+    for d, c in zip(days, se[f"cov_{WITHIN}"]):
+        rows.append({"panel": "b", "variable": var, "pair_class": WITHIN, "day": int(d), "shared_error_energy": round(float(c), 4), "relative_to_two_members": 1.0})
+    _pair_panels(fig, 3.13, PH, labs, se["per_date_rel_within"], {c: se[f"rel_within_{c}"] for c in labs}, {c: se[f"rel_within_{c}_ci"] for c in labs}, days,
+                 "Shared error ÷\ntwo members of one model", "b", "Shared error energy by pair class", 1.0)
+    key(fig, y=2.58, models=[], rows=[["ref"]], extra=[("line", {k: v for k, v in DATE_KW.items() if k != "zorder"}, "Single start date"),
+                                                        ("line", dict(color=INK, linewidth=1.2), "Pooled over the 30 start dates"),
+                                                        ("patch", dict(facecolor="#c9c9c9"), "90% interval"),
+                                                        ("line", LINE_KW(WITHIN), CONS[WITHIN]["name"])])
+    # ---- the single start dates that are drawn, for the source data
+    for pan, src, col in (("a_per_date", PDc[var], "mean_error_correlation"), ("b_per_date", se["per_date_rel_within"], "relative_to_two_members")):
+        for c in labs:
+            for q, y in enumerate(src[c]):
+                for d, v in zip(days, np.asarray(y, float)):
+                    if np.isfinite(v):
+                        rows.append({"panel": pan, "variable": var, "pair_class": c, "start_date": inits[q], "day": int(d), col: round(float(v), 4)})
+    # ---- c: per degree at day 5
+    ax = ax_in(fig, 0.6, 0.78, 2.95, 1.45); X = SE[f"xspec/{var}"]; t = X["days"].index(5); l = np.arange(1, 201); allv = [[1.0]]
     wth = np.array(X[f"cov_{WITHIN}"])[t]
     def band_ratio(c):                              # ratio of sums over degrees l/1.2 .. 1.2 l: smooth, and a ratio of means like every other score
         return np.array([c[max(1, int(np.floor(k / 1.2))):int(np.ceil(k * 1.2)) + 1].sum() / wth[max(1, int(np.floor(k / 1.2))):int(np.ceil(k * 1.2)) + 1].sum() for k in l])
@@ -588,10 +654,11 @@ def fig6_consensus(var="z500"):
             rows.append({"panel": "c", "pair_class": lab, "degree": k, "shared_error_relative_to_two_members": round(float(y[k - 1]), 4)})
     ax.axhline(1.0, zorder=1, **LINE_KW(WITHIN))
     ax.set_xscale("log"); ax.set_xlim(1, 200); ax.set_ylim(*fit(allv, pad=0.06)); ax.set_xticks([1, 10, 100]); ax.set_xticklabels(["1", "10", "100"])
-    ax.set_xlabel("Spherical-harmonic degree ℓ"); ax.set_ylabel("Shared error ÷ two members of one model"); P.panel(ax, "c", "Scale-resolved, day 5")
-    ax = ax_in(fig, 4.95, 0.78, 2.15, 1.85); _error_budget(ax, se, rows, var)
+    ax.set_xlabel("Spherical-harmonic degree ℓ"); ax.set_ylabel("Shared error ÷\ntwo members of one model"); P.panel(ax, "c", "Scale-resolved, day 5")
+    ax = ax_in(fig, 4.95, 0.78, 2.15, 1.45); _error_budget(ax, se, rows, var)
     ax.set_xlabel(f"{var.upper()} error energy ({V.VAR_UNIT[var]}²)"); P.panel(ax, "d", "Error budget, day 5", x=-0.42)
-    key(fig, models=[], rows=[["ref"]], extra=[("patch", BUDGET[k], BUDGET_NAME[k]) for k in ("shared", "own", "noise")])
+    key(fig, models=[], rows=[["ref"], ["x0"]], extra=[("line", LINE_KW(k), CONS[k]["name"]) for k in ("point-point", "dist-dist", "AI-GFS")],
+        extra_rows=[[("patch", BUDGET[k], BUDGET_NAME[k]) for k in ("shared", "own", "noise")]])
     save(fig, f"main_fig6_consensus_{var}", rows)
 
 
@@ -1561,8 +1628,11 @@ def supp_s22_record_matched(day=5, var="u500"):
     # ---- c: the difference by lead (warm): AI forecasts, and GFS at the same records against ERA5 and against its own analysis
     ax = ax_in(fig, X[0], Y[1], PW, PH); ai = TR["classes"]["ai"]["warm"]
     lo, hi = np.array(ai["penalty_ci"]); ax.fill_between(days, lo, hi, zorder=1, linewidth=0, **AI_BAND); ax.plot(days, ai["penalty"], zorder=3, **AI_KW)
+    each = {m: np.array(TR["tables"][m]["warm"]["penalty"], float) for m in order}       # every AI forecast behind the mean of the class
+    for m in order:
+        ax.scatter(days, each[m], s=6.5, color=S.MODEL_STYLE[m]["color"], alpha=0.65, linewidths=0, zorder=2.2)
     gcls = TR["classes"].get("nwp_same_records", TR["classes"].get("nwp"))["warm"]          # GFS at the same records, against ERA5
-    g = np.array(gcls["penalty"]); glo, ghi = np.array(gcls["penalty_ci"]); kw = P.mst("gfs", 2.6); allc = [lo, hi, glo, ghi, [0.0]]
+    g = np.array(gcls["penalty"]); glo, ghi = np.array(gcls["penalty_ci"]); kw = P.mst("gfs", 2.6); allc = [lo, hi, glo, ghi, [0.0]] + list(each.values())
     ax.errorbar(days - 0.2, g, yerr=[g - glo, ghi - g], zorder=2, ecolor=kw["color"], elinewidth=0.6, capsize=1.6, linestyle="none")
     ax.plot(days - 0.2, g, zorder=3, **kw); own = {}; deb = {}
     if GV is not None and GV["own_debiased"].get("training_records"):
@@ -1581,8 +1651,12 @@ def supp_s22_record_matched(day=5, var="u500"):
                       "gfs_against_era5_difference_removed_hi": round(float(deb["hi"][k]), 4),
                       "gfs_against_own_analysis": round(float(own["v"][k]), 4), "gfs_against_own_analysis_lo": round(float(own["lo"][k]), 4),
                       "gfs_against_own_analysis_hi": round(float(own["hi"][k]), 4)} if own else {}))
+    for m in order:
+        for k, d in enumerate(days):
+            rows.append({"panel": "c_per_model", "model": m, "day": int(d), "difference": round(float(each[m][k]), 4)})
     # ---- d: records set after training ended: the models that have not seen them against the models that have
-    extra = [[("line", CALIB_KW, "Equal errors (a, b)"), ("line", AI_KW, "Mean of the AI forecasts (c)"), ("patch", AI_BAND, "Its 90% interval (c)")]]
+    extra = [[("line", CALIB_KW, "Equal errors (a, b)"), ("line", AI_KW, "Mean of the AI forecasts (c)"), ("patch", AI_BAND, "Its 90% interval (c)"),
+              ("marker", dict(marker="o", s=6.5, color="#777777", alpha=0.65, linewidths=0), "Single forecasts (c, d)")]]
     if own:                                                             # the GFS variants of panel c on a row of their own
         extra.append([("line", GFS_DEB, "GFS, mean analysis difference removed (c)"), ("line", GFS_OWN, "GFS against its own analysis (c)")])
     rc = next((r for r in RT.get("recent", []) if r["members"]["unseen"] and r["members"]["seen"]), None)
@@ -1592,6 +1666,11 @@ def supp_s22_record_matched(day=5, var="u500"):
             c_ = rc["classes"][name]["warm"]; v = np.array(c_["penalty"]); vlo, vhi = np.array(c_["penalty_ci"])
             ax.errorbar(days + off, v, yerr=[v - vlo, vhi - v], zorder=2, ecolor=kw_["color"], elinewidth=0.6, capsize=1.6, linestyle="none")
             ax.plot(days + off, v, zorder=3, marker="o", markersize=2.6, **kw_); allv += [vlo, vhi]
+            for m in rc["members"][name]:                              # every model of the group behind the group's mean
+                pv = np.array(rc["tables"][m]["warm"]["penalty"], float); allv.append(pv)
+                ax.scatter(days + off, pv, s=6.5, color=kw_["color"], alpha=0.5, linewidths=0, zorder=1.5)
+                for k, d in enumerate(days):
+                    rows.append({"panel": "d_per_model", "class": name, "model": m, "day": int(d), "difference": round(float(pv[k]), 4)})
             for k, d in enumerate(days):
                 rows.append({"panel": "d", "class": name, "models": " ".join(rc["members"][name]), "day": int(d), "difference": round(float(v[k]), 4),
                              "lo": round(float(vlo[k]), 4), "hi": round(float(vhi[k]), 4)})
