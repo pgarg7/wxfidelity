@@ -1,6 +1,6 @@
 # Changelog
 
-## 1.0.0 — unreleased
+## 1.0.0 — 2026-12-08
 
 The analysis of the revised paper. Definitions change, so scores are not comparable with 0.2.3.
 
