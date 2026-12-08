@@ -1,276 +1,223 @@
-# hmas — Holistic Model Assessment for AI weather forecasts
+# wxfidelity — fidelity diagnostics for AI weather forecasts, beyond RMSE
 
-`hmas` is an **engine-agnostic** implementation of the diagnostic framework
-behind the **Holistic Model Assessment Score (HMAS)**. It takes *any* forecast
-store — yours, not tied to any particular inference engine — verifies it against
-ERA5 (and a climatology), and computes the six physically grounded sub-metrics
-and their composite, plus the cross-model Error Consensus Ratio. It also
-regenerates the paper's figures from saved metric artifacts.
+`wxfidelity` is the analysis code of
 
-| Metric | Symbol | What it measures |
-|---|---|---|
-| Spectral Fidelity Index | SFI | agreement of the energy spectrum with truth |
-| Effective resolution | ℓ_eff | finest scale resolved within an acceptable energy band |
-| Error-doubling time | τ_d | exponential error-growth rate (predictability) |
-| Extreme Event Skill | EES | conditional skill over >2σ tail exceedances |
-| Physical Consistency Score | PCS | geostrophic / non-divergence / thermal-wind / hydrostatic balance |
-| Autoregressive Stability Index | ASI | drift of global kinetic energy over the rollout |
-| **Holistic Model Assessment Score** | **HMAS** | weighted composite of the six |
-| Error Consensus Ratio | ECR | shared vs model-specific error across a model ensemble |
+> Garg, P., Gergel, D. R., Shao, A. E. and Yacalis, G. J. *The training recipe matters more than the architecture in AI
+> weather prediction.* Communications Earth & Environment (in revision).
+
+It computes, for any set of forecasts on the 0.25° grid verified against ERA5:
+
+* spectral **activity and information** on the sphere (R, FI, ρ, β per spherical-harmonic degree; SFI, SII, effective
+  and informative resolution; the activity position Q);
+* grid-point skill (RMSE, ACC, the Bonavita & Geer decomposition), **physical balance**, kinetic-energy drift;
+* **extremes** and tail calibration (temperature, wind, rain), **ensembles** (fair CRPS, spread–error, member agreement),
+  **shared error** across forecasts (as a correlation and as energy, with each forecast's error budget),
+  **tropical-cyclone** tracking and genesis;
+* the seven-component **Holistic Model Assessment Score (HMAS)** with weight sensitivity and Kendall's W, its reference
+  values for an ideal sampler, the conditional mean and ERA5 itself, the Spectral Feasibility Score and Pareto front,
+  and the objective-versus-architecture attribution with exact and conditional tests;
+* **tests of the theory without a fitted parameter** (the kinetic energy of a conditional mean, exchangeability of
+  ensemble members, the gain from averaging members);
+* every figure of the paper.
+
+Version 1.0.0 implements the definitions of the revised paper and reproduces its results. Versions up to 0.2.3 were
+called `hmas`; HMAS is now the name of the composite score only.
 
 ## Install
 
-`hmas` is installed from a checkout of this repository. The bundled conda
-environment provides the dependencies (`numpy`, `scipy`, `pandas`, `xarray`,
-`netCDF4`, `h5netcdf`, `zarr`, `matplotlib`, plus `pytest`) and puts `hmas`
-into the environment in editable mode:
+Python ≥ 3.11. The core (tables, HMAS, statistics) needs only NumPy; the rest is in extras:
+
+| Extra | For | Installs |
+|---|---|---|
+| `stages` | per-forecast stages (spectra, balance, extremes, ensembles, cyclones; CPU or CUDA GPU) | torch, torch-harmonics, netCDF4 |
+| `figures` | the paper's figures | matplotlib, pillow |
+| `prepare` | data preparation from public sources and the date screening | requests, numcodecs, scipy, netCDF4 |
+| `convert` | `wxfidelity convert`: model output in xarray / zarr (format 2 or 3) / netCDF / GRIB | xarray, zarr, cfgrib, eccodes |
+| `remote` | forecasts or a mirror on remote storage (s3://, gs://, https://) | fsspec, s3fs |
+| `all` | everything, plus pytest | |
 
 ```bash
-conda env create -f environment.yml
-conda activate hmas
+git clone https://github.com/pgarg7/wxfidelity && cd wxfidelity
+conda env create -f environment.yml      # the versions of the paper (PyTorch 2.9.0, torch-harmonics 0.8.0, NumPy 2.4.6, Matplotlib 3.11.2)
+conda activate wxfidelity
+# or: pip install -e ".[all]"
+pytest -q                                 # about a minute on a CPU
 ```
 
-Verify the layout imported cleanly (run this from *outside* the source tree):
+## Using wxfidelity with a coding agent
 
-```bash
-python -c "import hmas; print(hmas.__version__); \
-from hmas.adapters.era5 import ERA5VerificationSource; \
-from hmas import figures; print('ok')"
-```
+Point any coding agent (Claude Code, Codex, Cursor, Copilot, Gemini CLI, ...) at this repository and ask, for example,
+*"evaluate my model's forecasts in /data/mymodel.zarr with wxfidelity and give me its report card"*. The agent
+instructions are in [AGENTS.md](AGENTS.md) (Claude Code reads them through CLAUDE.md). The commands are built for that
+use:
+
+| Command | Does |
+|---|---|
+| `wxfidelity init --model NAME ...` | writes `wxfidelity.toml` from options, with the model added to the cohort |
+| `wxfidelity convert SOURCE --model NAME` | Earth2Studio / WeatherBench 2 / xarray / zarr / netCDF / GFS and IFS GRIB output → wxfidelity forecast files |
+| `wxfidelity validate NAME` | checks the files against the format, with the fix for every problem |
+| `wxfidelity doctor` | what is installed, what exists, what is missing, and the next commands with their download sizes |
+| `wxfidelity evaluate NAME --dry-run` | what would run, what is still missing, how long it takes |
+
+Each has `--json` output and the exit codes 0 (success), 1 (problems found) and 2 (usage or settings error).
 
 ## Quick start
 
-You supply forecasts via a `ForecastStore` and truth via a
-`VerificationSource`. The simplest are the in-memory array versions:
+```bash
+wxfidelity config init           # writes wxfidelity.toml; edit the folders
+wxfidelity config check          # which inputs and outputs exist
+```
+
+`wxfidelity.toml` only needs what differs from the defaults
+([wxfidelity/data/defaults.toml](src/wxfidelity/data/defaults.toml)):
+
+```toml
+[paths]
+results = "/data/wxfidelity/results"
+reference = "/data/wxfidelity/ref"  # climatology, land-sea mask, T2M reference, IBTrACS, CMORPH
+era5 = "/data/wxfidelity/era5"
+fonts = "/data/wxfidelity/fonts"
+natural_earth = "/data/wxfidelity/natural_earth"
+
+[forecasts]
+url = "/data/wxfidelity/forecasts"   # or s3://<bucket>/<prefix>
+template = "{model}/{model}_{init}_{member}.nc"
+```
+
+The input formats are in [docs/DATA.md](docs/DATA.md); the forecasts, start dates and cases of the paper are in the
+registry [wxfidelity/data/paper.toml](src/wxfidelity/data/paper.toml) (replace it with `[registry] file = ...` to assess
+your own cohort).
+
+### Worked examples
+
+Six tutorials, each with a script in [examples/](examples/) that runs on the built-in demo data (a synthetic cohort
+with known answers, `wxfidelity demo make DIR`; about 2 GB and 10 minutes with a GPU):
+
+| Tutorial | Script | Shows |
+|---|---|---|
+| [1. The demo cohort, end to end](docs/tutorials/01_demo.md) | `01_demo_end_to_end.py` | every stage and table; Theorem 1 on data (same information, different activity); the tests of the theory on known answers |
+| [2. Evaluate a new model](docs/tutorials/02_evaluate_a_new_model.md) | `02_evaluate_new_model.py` | `[[registry.add]]` and `wxfidelity evaluate MODEL`: a new forecast ranked against a cohort (the demo's or the paper's 14) |
+| [3. A one-model report card](docs/tutorials/03_report_card.md) | `03_report_card.py` | `wxfidelity report MODEL`: every score of one forecast against the cohort, with figures |
+| [4. SFS from your own ensemble](docs/tutorials/04_sfs_your_ensemble.md) | `04_sfs_your_ensemble.py` | `wxfidelity sfs --ensemble MODEL`: feasibility ceilings from one ensemble's member agreement |
+| [5. Forecasts shorter than 15 days](docs/tutorials/05_shorter_forecasts.md) | `05_shorter_forecasts.py` | a 10-day model scored against 15-day ones: scores at the days it reaches, ASI over the common window |
+| [6. Average the members; look beyond the record](docs/tutorials/06_average_the_members.md) | `06_average_the_members.py` | `wxfidelity ensemble-mean`: the mean of an ensemble's members scored as a forecast (the objective changed, the network fixed); `wxfidelity record`: is a forecast worse beyond the record than at equally anomalous points within it? |
+
+```bash
+python examples/01_demo_end_to_end.py ./wxfidelity_demo && python examples/02_evaluate_new_model.py ./wxfidelity_demo
+python examples/03_report_card.py ./wxfidelity_demo && python examples/04_sfs_your_ensemble.py ./wxfidelity_demo
+python examples/05_shorter_forecasts.py ./wxfidelity_demo && python examples/06_average_the_members.py ./wxfidelity_demo
+```
+
+### Reproducing the paper
+
+```bash
+# 1. inputs built from public data
+wxfidelity prepare era5 && wxfidelity prepare static                             # ERA5 per start date, land-sea mask
+wxfidelity prepare climatology                                                   # WB2 climatology
+wxfidelity prepare ibtracs                                                       # IBTrACS best tracks
+wxfidelity prepare reference moments && wxfidelity prepare reference reference   # trend-aware T2M reference (ARCO-ERA5)
+wxfidelity prepare cmorph
+wxfidelity prepare fonts && wxfidelity prepare natural-earth
+
+# 2. per-forecast stages (GPU recommended; all 30 start dates by default)
+wxfidelity stream && wxfidelity events && wxfidelity beta
+wxfidelity ensemble && wxfidelity consensus && wxfidelity maps
+wxfidelity genesis detect
+
+# 3. tables and figures (CPU, numpy only)
+wxfidelity tables                # aggregate, HMAS, Q, attribution, SFS, genesis scores
+wxfidelity figures               # all figures into <results>/figures_e
+```
+
+Steps 1–2 need the forecasts (about 3 TB for the paper). With the paper's deposited reduced diagnostics (the per-file
+records of step 2), step 3 alone rebuilds every table and figure; `wxfidelity parity --stored DIR` checks the result
+against stored tables. The date screening that chose the 30 start dates is `wxfidelity prepare screen-temperature`,
+`screen-hazards` and `select-dates` ([docs/SCREENING_PROTOCOL.md](docs/SCREENING_PROTOCOL.md)).
+
+The numbers drawn in every figure of the paper are deposited on Zenodo, one table per figure:
+[10.5281/zenodo.24800127](https://doi.org/10.5281/zenodo.24800127). They have the rows and values of the tables that
+`wxfidelity figures` writes beside each figure, and [docs/DATA.md](docs/DATA.md#source-data-of-the-papers-figures) says
+which table belongs to which figure.
+
+### From Python
 
 ```python
 import numpy as np
-import hmas
+import wxfidelity
+from wxfidelity.scores import info_scores, activity_position
+from wxfidelity.composite import W7, hmas_score
 
-# forecast_data[model][init_time][variable] = (lead_hours[N], cube[N,lat,lon])
-store = hmas.ArrayForecastStore(forecast_data, latitudes=lats)
+cfg = wxfidelity.load_config()                # defaults + ./wxfidelity.toml
+print(wxfidelity.PAPER.forecasts)             # the 14 forecasts of the paper
 
-# truth[init_time][variable] = (lead_hours, cube)
-# climatology mean/std (for EES) keyed the same way, optional
-verif = hmas.ArrayVerification(truth, climatology_mean=cm, climatology_std=cs,
-                               latitudes=lats)
+l = np.arange(360.0); Ea = (l + 1) ** -1.5; P = np.exp(-(l / 80) ** 2)
+s = info_scores(Ef=P * Ea, Ea=Ea, C=P * Ea)   # a conditional-mean forecast: R = FI = P, beta = 1
+print(float(s["SFI"]), float(s["SII"]), float(s["l_eff"]))
 
-result = hmas.HMASEvaluator(store, verif).evaluate(eval_days=[3, 5, 15])
-
-print(result.table(day=5))          # pandas DataFrame, sorted by HMAS
-print(result.ranking(3))            # [(model, HMAS), ...] best first
-result.to_dict()                    # JSON-serialisable
+from wxfidelity.composite import hmas_tables  # HMAS tables from the aggregated JSON tables in cfg.paths.results
 ```
 
-The evaluator logs progress to stderr (per model, per init, with timing); pass
-`HMASEvaluator(..., verbose=False)` to silence it.
+## The Holistic Model Assessment Score
 
-### Mapping your variable names
+| Component | Weight | Definition (U500 anomalies, spherical-harmonic degrees 1–200 unless stated) |
+|---|---|---|
+| SFI | 0.15 | spectral fidelity: max(0, 1 − ½⟨\|log₁₀ R\|⟩) |
+| SII | 0.15 | spectral information: max(0, 1 − \|1 − FI_band\|), FI_band = ΣC / ΣE_a |
+| ℓ_eff | 0.10 | last degree before R first falls below 0.5, / 300 |
+| τ_d | 0.10 | error-doubling time of global Z500 RMSE (24–120 h fit) / 48 h |
+| EES | 0.15 | extreme-event skill: tail information 1 − α of 2 m temperature at day 5 (warm and cold) |
+| PCS | 0.15 | physical consistency: divergence, geostrophic and thermal-wind residuals relative to ERA5 (ERA5 = 0.5) |
+| ASI | 0.20 | autoregressive stability: drift of 500 hPa kinetic energy over 6–360 h |
 
-HMAS sub-metrics need specific physical fields. If your variables aren't named
-`u500/v500/z500/t2m/t850`, declare the mapping once:
+Full definitions, the companion PCS, the five weighting schemes and every other diagnostic: [docs/METRICS.md](docs/METRICS.md).
 
-```python
-from hmas import VariableRoles
+## Command line
 
-roles = VariableRoles(
-    spectral="U_500hPa",       # SFI, effective resolution
-    error_growth="Z_500hPa",   # error-doubling time
-    extreme="T_2m",            # EES (needs climatology mean + std)
-    wind_u="U_500hPa", wind_v="V_500hPa",
-    geopotential="Z_500hPa",
-    temperature="T_850hPa",    # set None to skip thermal-wind/hydrostatic PCS
-)
-hmas.HMASEvaluator(store, verif, roles=roles).evaluate()
-```
-
-### Custom HMAS weights
-
-```python
-weights = {"sfi": .25, "eff_res": .15, "tau_d": .10,
-           "ees": .15, "pcs": .15, "asi": .20}
-hmas.HMASEvaluator(store, verif, weights=weights).evaluate()
-```
-
-## Reading from NetCDF
-
-If your forecasts live in `{root}/{model}/{YYYYMMDDTHHMMSS}*.nc` files with
-`(lead_time, lat, lon)` arrays:
-
-```python
-store = hmas.NetCDFForecastStore("/path/to/forecasts")
-```
-
-`z500`-type variables are auto-converted from geopotential to geopotential
-height when their magnitude indicates it.
-
-## ERA5 verification adapter (`hmas.adapters.era5`)
-
-`ERA5VerificationSource` reads per-init ERA5 verification files
-(`era5_verif_YYYYMMDD.nc`, a `valid_time`/`time` dimension) and a day-of-year
-t2m climatology, with no dependency on any inference engine. It resolves
-variables by short name (`z500`, `t2m`, ...) or CDS name + pressure level,
-auto-detects z500 geopotential vs height, matches to the nearest valid time
-within 6 h, and floors the climatology σ at 0.5 K.
-
-```python
-from hmas import HMASEvaluator, NetCDFForecastStore, VariableRoles
-from hmas.adapters.era5 import ERA5VerificationSource
-import numpy as np
-
-store = NetCDFForecastStore("/data/results/forecasts")
-verif = ERA5VerificationSource(
-    verif_dir="/data/era5_verif",      # era5_verif_YYYYMMDD.nc files
-    clim_dir="/data/era5_data",        # holds the dayofyear t2m climatology
-    lead_hours=np.arange(6, 367, 6),   # the forecast lead grid (hours)
-)
-result = HMASEvaluator(store, verif).evaluate(models=["aifsens", "graphcast"],
-                                              eval_days=[3, 5, 15])
-```
-
-A single unreadable verification file is logged and skipped (the affected init
-contributes fewer sub-metrics) rather than aborting the run. On clustered
-filesystems set `HDF5_USE_FILE_LOCKING=FALSE` before the Python process starts
-(see *Notes* below).
-
-### Coarse climatology (ChaosBench zarr)
-
-`ChaosBenchClimatology` provides a climatology from a ChaosBench spatial zarr
-(dims `doy, param, lat, lon`; data vars `mean`, `sigma`). It selects a `param`
-code (e.g. `t-850`), picks the init's day-of-year, and **regrids** `mean`/`sigma`
-onto the forecast grid (the evaluator aligns by truncation, not interpolation,
-so coarse climatologies must be regridded first):
-
-```python
-from hmas.adapters.era5 import ERA5VerificationSource, ChaosBenchClimatology
-
-clim = ChaosBenchClimatology(
-    "/data/climatology_era5_spatial.zarr",
-    target_lat=lats, target_lon=lons,        # forecast grid
-    role_to_param={"t2m": "t-1000", "t850": "t-850"},
-)
-verif = ERA5VerificationSource(verif_dir="/data/era5_verif", climatology=clim)
-```
-
-## Figure generation (`hmas.figures`)
-
-Figures regenerate from saved metric artifacts — no ERA5, cache, or inference
-engine needed — so reviewers reproduce them from the committed JSONs alone.
-
-**Directory-driven (recommended).** Run the metric computation so it writes
-artifacts into a results directory under canonical filenames, then point
-`generate_all` at it; it renders every figure whose input is present and skips
-the rest:
-
-```python
-from hmas import figures as F
-
-# from a package HMAS run: write the figure-ready artifacts first
-F.write_hmas_artifacts(result, "hmas_results")     # holistic_scores_day{N}.json, hmas_correlation.json
-F.generate_all("hmas_results", out_dir="figures")  # renders all available figures
-```
-
-`generate_all` reads these canonical filenames:
-
-| Input artifact | Figure(s) |
+| Command | Does |
 |---|---|
-| `spectral_curves.json` | Fig 1 power spectra |
-| `spectral_ratio_curves.json` | Fig 2 spectral-energy ratio (u500, z500) |
-| `rmse_curves.json` | Fig 3 RMSE vs lead time |
-| `acc_metrics.json` | Fig 4 ACC vs lead time |
-| `holistic_scores_day{N}.json` | Fig 11 radar + parallel, per day |
-| `hmas_correlation.json` | Fig 14 sub-metric cross-correlation |
+| `wxfidelity init [--model NAME ...]`, `wxfidelity config show\|check\|init` | settings |
+| `wxfidelity doctor [--json]` | status of inputs and outputs, and the next commands |
+| `wxfidelity convert SOURCE... --model NAME [--dry-run]`, `wxfidelity validate NAME` | forecast files from xarray / zarr / netCDF / GRIB, and their check |
+| `wxfidelity prepare era5\|static\|climatology\|reference\|cmorph\|screen-temperature\|screen-hazards\|select-dates\|fonts\|natural-earth` | inputs from public data |
+| `wxfidelity stream\|events\|beta\|ensemble\|consensus [--inits ...] [--models ...] [--device cuda:0]` | per-forecast stages |
+| `wxfidelity ensemble-mean [--workers N]` | the mean of M members of a stochastic model scored as a forecast of its own (registry names `<model>mean<M>`) |
+| `wxfidelity record` | out-of-record 2 m temperatures, matched with equally anomalous points within the record |
+| `wxfidelity maps`, `wxfidelity genesis detect` | event-map crops; cyclone detection and tracking |
+| `wxfidelity aggregate [STEP ...]`, `wxfidelity composite`, `wxfidelity attribution`, `wxfidelity sfs`, `wxfidelity theory` | the tables |
+| `wxfidelity genesis score\|summary\|sensitivity [--run]` | cyclone-genesis scores |
+| `wxfidelity tables` | every table, in dependency order |
+| `wxfidelity run [--models ...]` | every per-forecast stage, then every table |
+| `wxfidelity evaluate MODEL [--no-stages]` | one added forecast: its stages, every table with it included, its report card |
+| `wxfidelity report MODEL [--day D]` | one forecast's report card (report.md, report.json, figures) |
+| `wxfidelity sfs --ensemble MODEL` | SFS ceilings from one ensemble's own predictable fraction |
+| `wxfidelity demo make DIR` | the synthetic demo cohort with known answers |
+| `wxfidelity figures [NAME ...] [--list]` | the figures |
+| `wxfidelity parity --stored DIR` | compare with stored results |
 
-(Additional paper figures are being added to the registry in figure-number
-order; each is one entry of `output_stem -> (input_filename, render_fn)`.)
+Stages skip outputs that already exist (`--overwrite` to redo), write atomically and log failures to
+`<results>/logs/`. Outputs: [docs/OUTPUTS.md](docs/OUTPUTS.md).
 
-**Individual figures.** Every function also takes a path or a loaded dict and
-returns a matplotlib `Figure`:
+## Numerics
 
-```python
-from hmas.figures import holistic_radar, hmas_correlation
-from hmas.figures.style import savefig
+The defaults reproduce the paper: spherical-harmonic transforms in float32 (torch-harmonics 0.8.0, equiangular, lmax
+360), and the thermal-wind residual from the layer-mean temperature T. `[numerics] sht_dtype = "float64"` and
+`thermal_wind_temperature = "Tv"` (virtual temperature) are available; results made with other settings are flagged and
+should go to a separate results folder. Intervals over start dates are block-jackknife intervals and need no random
+numbers; the seed of the attribution permutations is fixed (20261028).
 
-fig = holistic_radar("hmas_results/holistic_scores_day5.json", eval_day=5)
-savefig(fig, "fig11_holistic_radar_day5")          # writes .pdf + .png
+## Citation
+
+If you use `wxfidelity`, please cite the paper (see [CITATION.cff](CITATION.cff)):
+
+```bibtex
+@article{garg_training_recipe,
+  title   = {The training recipe matters more than the architecture in AI weather prediction},
+  author  = {Garg, Piyush and Gergel, Diana R. and Shao, Andrew E. and Yacalis, Galen J.},
+  journal = {Communications Earth \& Environment},
+  note    = {in revision},
+}
 ```
-
-**Curve artifacts.** Figs 1–3 plot curves that live in the precomputed analysis
-cache, not in the scalar JSONs. Export them once (where the cache lives) into the
-same results directory, after which `generate_all` picks them up:
-
-```python
-from hmas.figures import curves
-curves.export_spectral_curves(cache, "hmas_results/spectral_curves.json")
-curves.export_spectral_ratio_curves(cache, "hmas_results/spectral_ratio_curves.json")
-curves.export_rmse_curves(cache, "hmas_results/rmse_curves.json")
-```
-
-Figures that are computed by a separate analysis pipeline (ACC, scorecard,
-regional RMSE, etc.) just need their JSONs dropped into the same results
-directory under the canonical names; `generate_all` renders them automatically.
-
-## Bring your own store
-
-Implement three methods and the rest is handled for you:
-
-```python
-import numpy as np
-from hmas import ForecastStore
-
-class MyStore(ForecastStore):
-    def list_models(self):
-        return ["mymodel"]
-
-    def init_times(self, model):
-        return ["2023-01-15T00:00:00"]
-
-    def get_series(self, model, init_time, variable):
-        # return (lead_hours[N], cube[N, nlat, nlon]) ordered North->South,
-        # or (None, None) if unavailable
-        ...
-        return lead_hours, cube
-```
-
-`get_field(...)` (nearest-lead lookup) and `latitudes(...)` have sensible
-defaults derived from `get_series`. A `VerificationSource` similarly needs only
-`get_truth(variable, init_time)`, plus optional `get_climatology_mean/std` for
-EES.
-
-## Using the metric functions directly
-
-Every metric is a pure function over numpy fields:
-
-```python
-from hmas import metrics
-
-sfi  = metrics.spectral_fidelity_index(fcst_field, truth_field)
-taud = metrics.error_doubling_time(rmse_series, lead_hours)
-pcs, sub = metrics.physical_consistency_score(u, v, z, lats, t_field=t)
-asi  = metrics.autoregressive_stability(ke_series, lead_hours)
-hmas_score = metrics.holistic_score(sfi, eff_res, taud, ees, pcs, asi)
-```
-
-## Notes & conventions
-
-- Grids are assumed regular lat-lon ordered **North (+90) → South (−90)**.
-  Pass an explicit latitude vector through the store/verification if yours
-  differs.
-- Forecasts and truth must be in **consistent units**. `z500` geopotential vs
-  geopotential height is auto-detected inside PCS/KE and on NetCDF/ERA5 read.
-- Missing sub-metrics (`nan`) are dropped from the HMAS composite and the
-  remaining weights are renormalised, so partial inputs still yield a score.
-- EES needs a climatology for the `extreme` variable (mean + σ); without it EES
-  is skipped and HMAS renormalises over the other five.
-- ECR requires at least three distinct models.
-- **Clustered filesystems (Lustre/GPFS/NFS):** set
-  `HDF5_USE_FILE_LOCKING=FALSE` *before* the Python process starts (it is read
-  by libhdf5 at load time). For conda: `conda env config vars set
-  HDF5_USE_FILE_LOCKING=FALSE -n <env>`, then reactivate and restart the
-  kernel. In VS Code, a `.env` file with that line at the workspace root also
-  works. A successful `ncdump -h file.nc` while Python raises `Errno -101` is
-  the signature of this locking issue, not a corrupt file.
 
 ## License
 
-MIT.
+MIT; see [LICENSE](LICENSE).

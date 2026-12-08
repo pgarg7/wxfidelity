@@ -3,18 +3,18 @@ requires = ["setuptools>=64", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "hmas"
-version = "0.2.3"
-description = "Holistic Model Assessment (HMAS) metrics and paper figures for AI weather forecasts."
+name = "wxfidelity"
+dynamic = ["version"]
+description = "Fidelity diagnostics for AI weather forecasts, beyond RMSE: the analysis and figures of Garg et al., Communications Earth & Environment."
 readme = "README.md"
-requires-python = ">=3.9"
+requires-python = ">=3.11"
 license = { text = "MIT" }
 authors = [
     { name = "Piyush Garg" },
 ]
 keywords = [
-    "weather", "forecast", "verification", "machine-learning",
-    "atmospheric-science", "metrics", "HMAS",
+    "weather", "forecast", "verification", "machine-learning", "spherical-harmonics",
+    "atmospheric-science", "metrics", "diagnostics", "fidelity", "HMAS",
 ]
 classifiers = [
     "Programming Language :: Python :: 3",
@@ -23,32 +23,44 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "Topic :: Scientific/Engineering :: Atmospheric Science",
 ]
-# Mandatory: the on-disk ERA5/forecast workflow (xarray/netCDF4/zarr), tabular
-# output (pandas), and paper-figure reproduction (matplotlib) are now core.
 dependencies = [
-    "numpy>=1.21",
-    "scipy>=1.7",
-    "pandas>=1.3",
-    "xarray>=2022.3",
-    "netCDF4>=1.5",
-    "h5netcdf>=1.0",
-    "zarr>=2.12",
-    "matplotlib>=3.5",
+    "numpy>=2.0",
 ]
 
 [project.optional-dependencies]
-# Test + lint tooling.
+# per-forecast stages (spherical-harmonic spectra, balance, extremes, ensembles, cyclones); CPU or CUDA GPU
+stages = ["torch>=2.4", "torch-harmonics>=0.8,<0.9", "netCDF4>=1.6"]
+# reading forecasts or writing a mirror on remote storage (s3://, gs://, https://)
+remote = ["fsspec>=2023.1", "s3fs>=2023.1"]
+figures = ["matplotlib>=3.8", "pillow>=10"]
+# data preparation from public sources (ARCO-ERA5, CMORPH, Natural Earth, fonts) and the date screening
+prepare = ["requests>=2.31", "numcodecs>=0.12", "scipy>=1.11", "netCDF4>=1.6"]
+# wxfidelity convert: model output in xarray-readable form (zarr format 2 or 3, netCDF) and GRIB (GFS, IFS) -> wxfidelity forecast files
+convert = ["xarray>=2025.1", "zarr>=3", "netCDF4>=1.6", "cfgrib>=0.9.10", "eccodes>=2.37"]
 dev = ["pytest>=7"]
+all = ["wxfidelity[stages,remote,figures,prepare,convert,dev]"]
+
+[project.scripts]
+wxfidelity = "wxfidelity.cli:main"
 
 [project.urls]
-Homepage = "https://github.com/rwe-supply-and-trading/HMAS"
-Issues = "https://github.com/rwe-supply-and-trading/HMAS/issues"
+Homepage = "https://github.com/pgarg7/wxfidelity"
+Issues = "https://github.com/pgarg7/wxfidelity/issues"
+
+[tool.setuptools.dynamic]
+version = { attr = "wxfidelity._version.__version__" }
 
 [tool.setuptools.packages.find]
 where = ["src"]
 
 [tool.setuptools.package-data]
-hmas = ["py.typed"]
+wxfidelity = ["py.typed", "data/*.toml", "data/*.json", "prepare/PROTOCOL.md"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+markers = [
+    "torch: needs torch and torch-harmonics (the [stages] extra)",
+    "gpu: needs a CUDA GPU",
+    "slow: long Monte Carlo checks",
+    "parity: compares with stored results of the paper (set WXFIDELITY_PARITY_DIR)",
+]

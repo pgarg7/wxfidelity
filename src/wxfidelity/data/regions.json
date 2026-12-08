@@ -1,0 +1,27 @@
+{
+  "description": "Fixed land screening regions for temperature extremes. Boxes are [lat_min, lat_max, lon_min, lon_max] in degrees, with longitude 0-360 and boxes allowed to wrap across 0. They were chosen before screening to cover populated mid- and low-latitude land in every continent. The four original-paper event regions are included unchanged.",
+  "land_fraction_min": 0.5,
+  "regions": {
+    "pacific_northwest": [40, 55, 230, 250],
+    "texas_south_central_us": [25, 40, 255, 280],
+    "eastern_us": [30, 50, 260, 295],
+    "western_europe": [35, 50, 350, 380],
+    "northern_europe": [50, 65, 355, 395],
+    "eastern_europe_russia": [45, 62, 25, 60],
+    "mediterranean_north_africa": [28, 42, 350, 400],
+    "middle_east": [20, 38, 35, 62],
+    "south_asia": [8, 35, 68, 92],
+    "east_asia": [22, 45, 100, 125],
+    "japan_korea": [30, 45, 125, 145],
+    "siberia": [50, 70, 60, 140],
+    "canada_prairies": [48, 62, 245, 270],
+    "mexico_central_america": [12, 30, 255, 275],
+    "south_america_east": [-35, -10, 300, 320],
+    "southern_south_america": [-45, -25, 285, 300],
+    "southern_africa": [-35, -15, 15, 35],
+    "sahel_west_africa": [5, 20, 350, 385],
+    "east_africa": [-10, 12, 30, 45],
+    "australia_southeast": [-40, -25, 135, 155],
+    "australia_west": [-35, -15, 113, 130]
+  }
+}
